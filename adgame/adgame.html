@@ -7,11 +7,25 @@
     <link rel="stylesheet" href="./adgame.css">
     <title>Pokellelo - AD game</title>
 
+    <script src="../components/back-home.js"></script>
 </head>
 
 <body>
-    <div id="levelDisplay">
-        1
+    <div id="hud">
+        <div class="hud-stat">
+            <span class="hud-label">Eaten</span>
+            <span class="hud-value" id="levelDisplay">1</span>
+        </div>
+        <div class="hud-divider"></div>
+        <div class="hud-stat">
+            <span class="hud-label">Size</span>
+            <span class="hud-value" id="sizeDisplay">40<small>px</small></span>
+        </div>
+        <div class="hud-divider"></div>
+        <div class="hud-stat">
+            <span class="hud-label">Best</span>
+            <span class="hud-value" id="bestDisplay">1</span>
+        </div>
     </div>
 
 </body>

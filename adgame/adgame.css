@@ -3,30 +3,181 @@ body {
   margin: 0px;
   overscroll-behavior: contain;
   background: linear-gradient(30deg, #000000, #112915);
-  color:white;
+  color: white;
   overflow: hidden;
   min-height: 100vh;
-  overscroll-behavior: contain;
-
-}
-
-.character{
-  position: absolute;
-  transition: all 150ms;
-  cursor: none;
+  touch-action: none; /* hold-to-move on touch without scrolling the page */
   user-select: none;
 }
 
-#levelDisplay{
+.character {
   position: fixed;
-  left: 48%;
-  top: 10px;
-  padding: 20px 30px;
-  text-align: center;
-  opacity: 0.7;
-  background-color: white;
-  border-radius: 25px;
-  color:black;
+  left: 0;
+  top: 0;
+  line-height: 1;
+  will-change: transform;
   user-select: none;
+  pointer-events: none;
 }
 
+.fish {
+  position: fixed;
+  left: 0;
+  top: 0;
+  line-height: 1;
+  will-change: transform;
+  user-select: none;
+  pointer-events: none;
+  filter: drop-shadow(0 0 4px rgba(120, 255, 140, 0.6));
+}
+
+/* bigger than the alligator: touching it resets the game */
+.fish.danger {
+  filter: drop-shadow(0 0 6px rgba(255, 40, 40, 0.9));
+}
+
+body.hit {
+  animation: hit-flash 400ms ease-out;
+}
+
+@keyframes hit-flash {
+  from {
+    box-shadow: inset 0 0 0 100vmax rgba(255, 0, 0, 0.35);
+  }
+  to {
+    box-shadow: inset 0 0 0 100vmax rgba(255, 0, 0, 0);
+  }
+}
+
+/* ---- HUD ---- */
+#hud {
+  position: fixed;
+  left: 50%;
+  top: 12px;
+  transform: translateX(-50%);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 20px;
+  border-radius: 18px;
+  background: rgba(10, 30, 15, 0.55);
+  border: 1px solid rgba(140, 255, 160, 0.25);
+  box-shadow: 0 8px 30px -10px rgba(0, 0, 0, 0.8),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-family: "Segoe UI", system-ui, sans-serif;
+  user-select: none;
+  pointer-events: none;
+}
+
+.hud-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 48px;
+}
+
+.hud-label {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(190, 255, 200, 0.65);
+}
+
+.hud-value {
+  display: inline-block;
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #eafff0;
+  text-shadow: 0 0 10px rgba(120, 255, 140, 0.45);
+}
+
+.hud-value small {
+  font-size: 11px;
+  font-weight: 500;
+  margin-left: 1px;
+  opacity: 0.6;
+}
+
+#bestDisplay {
+  color: #ffd86b;
+  text-shadow: 0 0 10px rgba(255, 200, 60, 0.45);
+}
+
+.hud-divider {
+  width: 1px;
+  align-self: stretch;
+  background: rgba(140, 255, 160, 0.2);
+}
+
+.hud-value.pop {
+  animation: pop 250ms ease-out;
+}
+
+#hud.shake {
+  animation: shake 350ms ease-in-out;
+  border-color: rgba(255, 80, 80, 0.7);
+}
+
+@keyframes pop {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.35);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes shake {
+  0%,
+  100% {
+    transform: translateX(-50%);
+  }
+  20%,
+  60% {
+    transform: translateX(calc(-50% - 6px));
+  }
+  40%,
+  80% {
+    transform: translateX(calc(-50% + 6px));
+  }
+}
+
+@media (max-width: 480px) {
+  /* leave room for the back-home link on small screens */
+  #hud {
+    left: 12px;
+    transform: none;
+    gap: 10px;
+    padding: 6px 14px;
+  }
+
+  #hud.shake {
+    animation-name: shake-left;
+  }
+
+  .hud-value {
+    font-size: 18px;
+  }
+}
+
+@keyframes shake-left {
+  0%,
+  100% {
+    transform: none;
+  }
+  20%,
+  60% {
+    transform: translateX(-6px);
+  }
+  40%,
+  80% {
+    transform: translateX(6px);
+  }
+}

@@ -7,35 +7,35 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Pokellelo - Clicker</title>
 
+    <script src="../components/back-home.js"></script>
 </head>
 
 <body>
-    <div id="bag"><b>Current currency: <span>0</span></b>
-        <button id="btn-reset" class="bg-c-blue c-white filter-bright" onclick="clearLocalStorage()">Clear save</button>
-    </div>
-    <div id="menu">
-        <div id="menu-header">
-            Upgrades
-        </div>
-        <p class="text-right margin0">
-            Times upgraded | Cost
-        </p>
-        <div id="menu-body">
+    <header id="bag">
+        <div class="wallet">
+            <span class="wallet-icon">🪙</span>
             <div>
-
+                <div class="wallet-amount" id="currency">0</div>
+                <div class="wallet-rate"><span id="rate">0</span> / sec</div>
             </div>
         </div>
-        <button id="manual-click" class="filter-bright" onclick="spawn()">
-            <span>🐻</span>
-        </button>
-    </div>
+        <button id="btn-reset" onclick="clearLocalStorage()">Clear save</button>
+    </header>
 
-    <div id="canva">
-        <div id="button">
+    <main id="layout">
+        <aside id="menu">
+            <h2 id="menu-header">Upgrades</h2>
+            <div id="menu-body"></div>
+        </aside>
 
-        </div>
-    </div>
-
+        <section id="stage">
+            <div id="canva"></div>
+            <button id="manual-click" onclick="manualClick(event)" aria-label="Click to earn">
+                <span>🐻</span>
+            </button>
+            <p id="hint">Click the bear · catch the ⭐</p>
+        </section>
+    </main>
 
 </body>
 <script type="text/javascript" src="./clickme.js"></script>

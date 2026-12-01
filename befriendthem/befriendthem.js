@@ -1,131 +1,301 @@
-let data = {
-  selected_food: "🍡",
-  selected_menu_index: 0,
-  map: new Map(), //nested HashMap x, y
-  elements_cuantity: 0,
-  setMapElement(x, y, id) {
-    let new_y_hash = new Map();
-    let elements = [];
+// Befriend them
+// Drop food on the meadow; pets walk to the nearest food and eat it.
+// Each pet has a favourite food. Fill its heart bar to make it your friend.
 
-    const x_hash = this.map.get(x);
-    if (x_hash) {
-      new_y_hash = x_hash;
+const FOODS = ["🍇", "🥝", "🌶️", "🍡"];
+const PETS = ["🦖", "🐏", "🐄", "🦎"];
+const SPICY_LOVERS = ["🦖", "🦎", "🐉", "🐊"]; // everyone else hates 🌶️
+// pool for the 🎲 Random animal button
+const RANDOM_ANIMALS = [
+  "🦖", "🐏", "🐄", "🦎", "🐶", "🐱", "🐰", "🦊", "🐻", "🐼", "🐨", "🐯",
+  "🦁", "🐮", "🐷", "🐸", "🐵", "🐔", "🐧", "🐤", "🦆", "🦉", "🐴", "🦄",
+  "🐢", "🐍", "🐙", "🦀", "🐌", "🦋", "🐞", "🦔", "🦦", "🦥", "🐿️", "🦩",
+  "🦚", "🦜", "🐘", "🦒", "🦓", "🦘", "🐉", "🐊", "🐑", "🐐", "🦙", "🦫",
+];
 
-      y = new_y_hash.get(y);
-      if (y) elements = y;
-    }
-    elements.push(id);
-
-    new_y_hash.set(y, elements);
-    this.map.set(x, new_y_hash);
-    this.elements_cuantity++;
-  },
-  getMapElements(x, y) {
-    const x_hash = this.map.get(x);
-    if (!x_hash) return undefined;
-
-    const y_array = x_hash.get(y);
-
-    return y_array;
-  },
+const config = {
+  maxPets: 20,
+  maxFood: 30,
+  speed: 70, // px per second while wandering
+  hungrySpeed: 130, // px per second while going for food
+  smellRange: 450, // px, how far a pet notices food
+  eatDistance: 18,
+  startSize: [24, 34],
+  maxSize: 70,
+  growPerFood: 2,
+  love: { favourite: 25, normal: 10, hated: -15 },
 };
 
-const ms = 1000;
-const movingAlgorith = (element) => {};
-
-let menu_tab = document.getElementsByClassName("menu-tab");
-
-let d = document.getElementById("canva");
-
-function spawn() {
-  let pets = document.getElementsByClassName("chaseable pet");
-
-  let foods = document.getElementsByClassName("chaseable pet");
-
-  for (let i = 0; i < pets.length; i++) {
-    let ele = pets[i];
-
-    let r_top = Math.floor(Math.random() * (innerHeight - 80) + 80);
-    let r_left = Math.floor(Math.random() * (innerWidth - 80) + 80);
-
-    ele.style.top = r_top + "px";
-    ele.style.left = r_left + "px";
-
-    let checkFood = document.elementFromPoint(r_top, r_left);
-
-    if (checkFood && checkFood.className == "food") {
-      
-      checkFood.style.transition = "all " + ms + "ms linear";
-      checkFood.style.fontSize = "5px"
-      setTimeout(function () {
-        checkFood.style.opacity = 0;
-        setTimeout(function () {
-          ele.style.fontSize = (parseInt(ele.style.fontSize.slice(0, -2)) + 4) + "px";
-
-          checkFood.remove();
-        }, ms);
-      }, 1000);
-    }
-  }
-}
-
-let interval = setInterval(spawn, 4000);
-
-const set_food = (food) => {
-  data.selected_food = food;
-
-  const size = menu_tab[0].children.length;
-  for (let i = 0; i < size; i++) {
-    if (menu_tab[0].children[i].innerText == food) {
-      menu_tab[0].children[i].className = "selected_food";
-    } else {
-      menu_tab[0].children[i].className = "";
-    }
-  }
+const state = {
+  selectedFood: "🍡",
+  selectedPet: "🐄",
+  tab: "foods",
+  pets: [],
+  foods: [],
 };
 
-const changeMenu = (ind) => {
-  const menu_size = menu_tab.length - 1;
-  let pointer = data.selected_menu_index + ind;
+const canva = document.getElementById("canva");
+const friendCountD = document.getElementById("friendCount");
+const petCountD = document.getElementById("petCount");
+const hint = document.getElementById("hint");
 
-  //Circulate menu
-  if (pointer > menu_size || pointer < 0) pointer = pointer < 0 ? menu_size : 0;
+const rand = (min, max) => min + Math.random() * (max - min);
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
-  for (let i = 0; i <= menu_size; i++) {
-    menu_tab[i].className = pointer == i ? "menu-tab" : "menu-tab hidden";
-  }
-
-  data.selected_menu_index = pointer;
+/* ---- Toolbar ---- */
+const buildToolbar = () => {
+  const make = (containerId, list, key) => {
+    const box = document.getElementById(containerId);
+    list.forEach((emoji) => {
+      const bt = document.createElement("button");
+      bt.className = "item";
+      bt.innerText = emoji;
+      bt.title = key === "selectedFood" ? "Food" : "Place this pet";
+      bt.onclick = () => {
+        state[key] = emoji;
+        refreshSelection();
+      };
+      box.appendChild(bt);
+    });
+  };
+  make("foods", FOODS, "selectedFood");
+  make("pets", PETS, "selectedPet");
+  refreshSelection();
 };
 
-document.getElementById("canva").addEventListener("click", (e) => {
-  d.appendChild(
-    createElement(data.selected_food, e.pageX - 50, e.pageY - 50, "food")
+const refreshSelection = () => {
+  document.querySelectorAll("#foods .item").forEach((b) =>
+    b.classList.toggle("selected", b.innerText === state.selectedFood)
   );
-});
-
-const createElement = (
-  inner = "🐄",
-  x = 50,
-  y = 50,
-  classes = "chaseable pet"
-) => {
-  let s = document.createElement("span");
-  s.setAttribute("class", classes);
-
-  s.style.left = x + "PX";
-  s.style.top = y + "px";
-  s.style.fontSize = Math.floor(Math.random() * (35 - 20) + 20) + "px";
-  s.innerText = inner;
-
-  data.setMapElement(x, y, inner + x + "," + y);
-
-  return s;
+  document.querySelectorAll("#pets .item").forEach((b) =>
+    b.classList.toggle("selected", b.innerText === state.selectedPet)
+  );
 };
 
-["🐄", "🐄", "🦎", "🐏", "🦖"].forEach((e) => {
-  const r_top = Math.floor(Math.random() * innerHeight);
-  const r_left = Math.floor(Math.random() * innerWidth);
+const changeMenu = (tab) => {
+  state.tab = tab;
+  document.querySelectorAll(".tab").forEach((t) =>
+    t.classList.toggle("active", t.dataset.tab === tab)
+  );
+  document.getElementById("foods").classList.toggle("hidden", tab !== "foods");
+  document.getElementById("pets").classList.toggle("hidden", tab !== "pets");
+  hint.innerText =
+    tab === "foods" ? "Tap the meadow to drop food 🍽️" : "Tap the meadow to place a pet 🐾";
+};
 
-  d.appendChild(createElement(e, r_top, r_left));
+/* ---- Reactions ---- */
+const react = (x, y, emoji) => {
+  const r = document.createElement("span");
+  r.className = "reaction";
+  r.innerText = emoji;
+  r.style.left = x + "px";
+  r.style.top = y + "px";
+  canva.appendChild(r);
+  setTimeout(() => r.remove(), 1100);
+};
+
+/* ---- Food ---- */
+const dropFood = (x, y) => {
+  if (state.foods.length >= config.maxFood) {
+    removeFood(state.foods[0]); // oldest food rots away
+  }
+  const el = document.createElement("span");
+  el.className = "food";
+  el.innerText = state.selectedFood;
+  el.style.left = x + "px";
+  el.style.top = y + "px";
+  canva.appendChild(el);
+  state.foods.push({ x, y, emoji: state.selectedFood, el, claimedBy: null });
+};
+
+const removeFood = (food, eaten = false) => {
+  state.foods = state.foods.filter((f) => f !== food);
+  state.pets.forEach((p) => {
+    if (p.target === food) p.target = null;
+  });
+  if (eaten) {
+    food.el.classList.add("eaten");
+    setTimeout(() => food.el.remove(), 250);
+  } else {
+    food.el.remove();
+  }
+};
+
+/* ---- Pets ---- */
+const createPet = (emoji, x, y) => {
+  if (state.pets.length >= config.maxPets) {
+    react(x, y, "🚫");
+    return;
+  }
+
+  const el = document.createElement("div");
+  el.className = "pet";
+  el.innerHTML =
+    '<span class="pet-body"></span><span class="pet-badge">❤️</span>' +
+    '<div class="pet-bar"><div></div></div>';
+  const body = el.querySelector(".pet-body");
+  body.innerText = emoji;
+  canva.appendChild(el);
+
+  const pet = {
+    emoji,
+    el,
+    body,
+    bar: el.querySelector(".pet-bar > div"),
+    x,
+    y,
+    size: Math.round(rand(...config.startSize)),
+    love: 0,
+    friend: false,
+    favourite: pick(FOODS),
+    target: null, // food object
+    wander: null, // {x, y}
+    pause: rand(0.5, 2), // seconds to stand still
+    facingRight: Math.random() < 0.5,
+  };
+  state.pets.push(pet);
+  updatePetLook(pet);
+  updateCounters();
+  return pet;
+};
+
+const updatePetLook = (pet) => {
+  pet.body.style.fontSize = pet.size + "px";
+  pet.bar.style.width = pet.love + "%";
+  pet.el.classList.toggle("friend", pet.friend);
+};
+
+const updateCounters = () => {
+  friendCountD.innerText = state.pets.filter((p) => p.friend).length;
+  petCountD.innerText = state.pets.length;
+};
+
+const feed = (pet, food) => {
+  let gain = config.love.normal;
+  let emoji = "💗";
+
+  if (food.emoji === "🌶️" && !SPICY_LOVERS.includes(pet.emoji)) {
+    gain = config.love.hated;
+    emoji = "💢";
+  } else if (food.emoji === pet.favourite) {
+    gain = config.love.favourite;
+    emoji = "💖";
+  }
+
+  pet.love = Math.max(0, Math.min(100, pet.love + gain));
+  pet.size = Math.min(config.maxSize, pet.size + config.growPerFood);
+  react(pet.x, pet.y - pet.size, emoji);
+
+  if (!pet.friend && pet.love >= 100) {
+    pet.friend = true;
+    setTimeout(() => react(pet.x, pet.y - pet.size, "🎉"), 300);
+    updateCounters();
+  }
+  updatePetLook(pet);
+  removeFood(food, true);
+};
+
+const nearestFood = (pet) => {
+  let best = null;
+  let bestDist = config.smellRange;
+  for (const f of state.foods) {
+    // don't fight over food another pet is already going for
+    if (f.claimedBy && f.claimedBy !== pet) continue;
+    const d = Math.hypot(f.x - pet.x, f.y - pet.y);
+    if (d < bestDist) {
+      best = f;
+      bestDist = d;
+    }
+  }
+  return best;
+};
+
+const updatePet = (pet, dt) => {
+  if (!pet.target || !state.foods.includes(pet.target)) {
+    pet.target = nearestFood(pet);
+    if (pet.target) pet.target.claimedBy = pet;
+  }
+
+  let goal = null;
+  let speed = config.speed;
+
+  if (pet.target) {
+    goal = pet.target;
+    speed = config.hungrySpeed;
+    pet.pause = 0;
+  } else if (pet.pause > 0) {
+    pet.pause -= dt;
+  } else {
+    if (!pet.wander) {
+      const r = 160;
+      pet.wander = {
+        x: Math.min(innerWidth - 40, Math.max(40, pet.x + rand(-r, r))),
+        y: Math.min(innerHeight - 110, Math.max(90, pet.y + rand(-r, r))),
+      };
+    }
+    goal = pet.wander;
+  }
+
+  if (!goal) return;
+
+  const dx = goal.x - pet.x;
+  const dy = goal.y - pet.y;
+  const dist = Math.hypot(dx, dy);
+
+  if (dist < (pet.target ? config.eatDistance : 4)) {
+    if (pet.target) {
+      feed(pet, pet.target);
+      pet.pause = rand(0.4, 1);
+    } else {
+      pet.wander = null;
+      pet.pause = rand(1, 3);
+    }
+    return;
+  }
+
+  const step = Math.min(dist, speed * dt);
+  pet.x += (dx / dist) * step;
+  pet.y += (dy / dist) * step;
+  if (Math.abs(dx) > 2) pet.facingRight = dx > 0;
+};
+
+const renderPet = (pet) => {
+  const moving = pet.pause <= 0;
+  const hop = moving ? Math.abs(Math.sin(performance.now() / 120 + pet.x)) * -4 : 0;
+  pet.el.style.transform = `translate(${pet.x}px, ${pet.y + hop}px) translate(-50%, -100%)`;
+  // most of these emojis look left, flip them when walking right
+  pet.body.style.transform = `scaleX(${pet.facingRight ? -1 : 1})`;
+  pet.el.style.zIndex = Math.round(pet.y); // lower pets in front
+};
+
+const addRandomAnimal = () => {
+  const x = rand(60, innerWidth - 60);
+  const y = rand(140, innerHeight - 150);
+  const pet = createPet(pick(RANDOM_ANIMALS), x, y);
+  if (pet) react(x, y - pet.size, "✨");
+};
+
+/* ---- Input ---- */
+canva.addEventListener("click", (e) => {
+  if (state.tab === "foods") dropFood(e.clientX, e.clientY);
+  else createPet(state.selectedPet, e.clientX, e.clientY);
 });
+
+/* ---- Loop ---- */
+let last = performance.now();
+const loop = (now) => {
+  const dt = Math.min((now - last) / 1000, 0.05);
+  last = now;
+  state.pets.forEach((p) => {
+    updatePet(p, dt);
+    renderPet(p);
+  });
+  requestAnimationFrame(loop);
+};
+
+/* ---- Start ---- */
+buildToolbar();
+["🐄", "🐄", "🦎", "🐏", "🦖"].forEach((emoji) =>
+  createPet(emoji, rand(60, innerWidth - 60), rand(120, innerHeight - 140))
+);
+requestAnimationFrame(loop);

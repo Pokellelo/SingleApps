@@ -7,40 +7,29 @@
     <link rel="stylesheet" href="./befriendthem.css">
     <title>Pokellelo - Be friend</title>
 
+    <script src="../components/back-home.js"></script>
 </head>
 
 <body>
-    <div id="toolbar">
-        <button onclick="changeMenu(-1)">◀️</button>
-        <span id="foods" class="menu-tab">
-            <button onclick="set_food('🍇')">🍇</button>
+    <header id="status">
+        <div class="status-item">
+            <span class="status-label">Friends</span>
+            <span class="status-value"><span id="friendCount">0</span> / <span id="petCount">0</span></span>
+        </div>
+        <p id="hint">Tap the meadow to drop food 🍽️</p>
+    </header>
 
-            <button onclick="set_food('🥝')">🥝</button>
+    <div id="canva"></div>
 
-            <button onclick="set_food('🌶️')">🌶️</button>
-
-            <button class="selected_food" onclick="set_food('🍡')">🍡</button>
-        </span>
-        <span id="pets" class="menu-tab hidden">
-            <button>🦖</button>
-
-            <button>🐏</button>
-
-            <button>🐄</button>
-
-            <button>🦎</button>
-        </span>
-        <button onclick="changeMenu(1)">▶️</button>
-    </div>
-
-
-
-
-
-    <div id="canva">
-
-
-    </div>
+    <nav id="toolbar">
+        <div class="tabs">
+            <button class="tab active" data-tab="foods" onclick="changeMenu('foods')">Food</button>
+            <button class="tab" data-tab="pets" onclick="changeMenu('pets')">Pets</button>
+            <button id="btn-random" onclick="addRandomAnimal()" title="Add a random animal">🎲 Random animal</button>
+        </div>
+        <div id="foods" class="menu-tab"></div>
+        <div id="pets" class="menu-tab hidden"></div>
+    </nav>
 
 </body>
 <script type="text/javascript" src="./befriendthem.js"></script>
