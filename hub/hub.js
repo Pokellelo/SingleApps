@@ -1,0 +1,113 @@
+// Main hub: list of every app, rendered as cards.
+// To add an app, add an entry here (ref is relative to index.html).
+const apps = [
+  {
+    name: "Egg me",
+    ref: "eggme/eggme.html",
+    text: "Crack the giant egg and collect what hatches",
+    icon: "🥚",
+    color: "#ffb347",
+    tag: "game",
+    isNew: true,
+  },
+  {
+    name: "AD game",
+    ref: "adgame/adgame.html",
+    text: "Eat the smaller fish, dodge the bigger ones",
+    icon: "🐊",
+    color: "#3ddc84",
+    tag: "game",
+  },
+  {
+    name: "Befriend them",
+    ref: "befriendthem/befriendthem.html",
+    text: "Feed the pets until they become your friends",
+    icon: "🐄",
+    color: "#7fc46a",
+    tag: "game",
+  },
+  {
+    name: "Just a clicker",
+    ref: "clickme/clickme.html",
+    text: "Simplistic exponential clicker",
+    icon: "🐻",
+    color: "#1d88df",
+    tag: "game",
+  },
+  {
+    name: "Allium Chinese",
+    ref: "allium/allium.html",
+    text: "You are just an onion",
+    icon: "🧅",
+    color: "#c58cff",
+    tag: "game",
+  },
+  {
+    name: "Lost characters",
+    ref: "characters/characters.html",
+    text: "Those special characters you don't know how to input",
+    icon: "⌨️",
+    color: "#5ec8f2",
+    tag: "tool",
+  },
+  {
+    name: "Shrimp",
+    ref: "shrimp/shrimp.html",
+    text: "¿Are you a shrimp?",
+    icon: "🦐",
+    color: "#ff6a3d",
+    tag: "silly",
+  },
+];
+
+const tagLabels = { game: "Game", tool: "Tool", silly: "Silly" };
+
+// Base URL: everything up to the last "/" of the current page.
+// Works locally (file://), on a server, and through html-preview.github.io.
+const base = location.host == "" ? "" : location.href.slice(0, location.href.lastIndexOf("/") + 1);
+
+const main = document.getElementById("main");
+
+const render = (filter) => {
+  main.innerHTML = "";
+  apps
+    .filter((a) => filter === "all" || a.tag === filter)
+    .forEach((app, i) => {
+      const card = document.createElement("a");
+      card.className = "card";
+      card.href = base + app.ref;
+      card.style.setProperty("--accent", app.color);
+      card.style.animationDelay = i * 60 + "ms";
+      card.innerHTML = `
+        <div class="card-icon">${app.icon}</div>
+        <div class="card-body">
+          <div class="card-top">
+            <h2>${app.name}</h2>
+            ${app.isNew ? '<span class="card-new">NEW</span>' : ""}
+          </div>
+          <p>${app.text}</p>
+          <span class="card-tag">${tagLabels[app.tag]}</span>
+        </div>
+        <span class="card-arrow">→</span>`;
+      main.appendChild(card);
+    });
+};
+
+document.querySelectorAll(".filter").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".filter").forEach((b) => b.classList.toggle("active", b === btn));
+    render(btn.dataset.filter);
+  });
+});
+
+// cards follow the mouse with a soft spotlight
+main.addEventListener("pointermove", (e) => {
+  const card = e.target.closest(".card");
+  if (!card) return;
+  const r = card.getBoundingClientRect();
+  card.style.setProperty("--mx", e.clientX - r.left + "px");
+  card.style.setProperty("--my", e.clientY - r.top + "px");
+});
+
+document.getElementById("app-count").innerText = apps.length + " apps";
+render("all");

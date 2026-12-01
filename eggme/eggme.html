@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="./eggme.css">
+    <title>llelo - Egg me</title>
+
+    <script src="../components/back-home.js"></script>
+</head>
+
+<body>
+    <header id="stats">
+        <div class="stat">
+            <span class="stat-label">Eggs</span>
+            <span class="stat-value" id="openedCount">0</span>
+        </div>
+        <div class="stat-divider"></div>
+        <div class="stat">
+            <span class="stat-label">Collection</span>
+            <span class="stat-value"><span id="foundCount">0</span><small> / <span id="totalCount">0</span></small></span>
+        </div>
+    </header>
+
+    <main id="stage">
+        <div id="egg-wrap">
+            <div id="egg" class="egg" role="button" aria-label="Crack the egg">
+                <svg class="cracks" viewBox="0 0 200 260" preserveAspectRatio="none">
+                    <polyline class="crack" points="100,20 92,48 106,70 96,96" />
+                    <polyline class="crack" points="40,120 64,112 74,130 98,122 110,140" />
+                    <polyline class="crack" points="160,90 140,104 150,124 128,140 136,160" />
+                    <polyline class="crack" points="60,190 80,176 96,190 118,174 140,188" />
+                </svg>
+            </div>
+            <div id="shadow"></div>
+        </div>
+
+        <div id="reward" class="hidden">
+            <div id="reward-new">NEW!</div>
+            <div id="reward-emoji"></div>
+            <div id="reward-name"></div>
+            <div id="reward-rarity"></div>
+            <button id="btn-next" onclick="newEgg()">Next egg 🥚</button>
+        </div>
+
+        <p id="hint">Tap the egg until it breaks!</p>
+    </main>
+
+    <button id="btn-collection" onclick="toggleCollection(true)">📖 Collection</button>
+
+    <section id="collection" class="closed" aria-label="Collection">
+        <div class="collection-header">
+            <h2>Collection</h2>
+            <button id="btn-close" onclick="toggleCollection(false)" aria-label="Close">✕</button>
+        </div>
+        <div id="collection-grid"></div>
+        <button id="btn-reset" onclick="resetSave()">Clear save</button>
+    </section>
+
+</body>
+<script type="text/javascript" src="./eggme.js"></script>
+
+</html>

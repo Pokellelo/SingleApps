@@ -2,119 +2,36 @@
 <html>
 
 <head>
-    <style>
-        /* width */
-        ::-webkit-scrollbar {
-            width: 5px;
-        }
-
-        /* Track */
-        ::-webkit-scrollbar-track {
-            background: linear-gradient(180deg, #500ac2, #c03308);
-        }
-
-        /* Handle */
-        ::-webkit-scrollbar-thumb {
-            background: red;
-        }
-
-        body {
-            padding: 0;
-            margin: 0;
-            color: white;
-
-            font-family: "Inter", sans-serif;
-            font-optical-sizing: auto;
-            font-style: normal;
-            font-variation-settings: "slnt" 0;
-            background: linear-gradient(180deg, #500ac2, #c03308);
-            min-height: 100vh;
-            width: 100%;
-        }
-
-        header * {
-            margin: 10px 0px;
-        }
-
-        header {
-            text-align: left;
-            font-size: 19px;
-            padding: 10px 20px;
-        }
-
-        #main {
-            width: 100%;
-            display: grid;
-            margin-top: 5px;
-            grid-template-columns: 1fr;
-            grid-auto-rows: 1fr;
-            grid-auto-flow: row dense;
-            grid-gap: 5px;
-            counter-reset: boxes;
-        }
-
-
-
-        .liga-b {
-            text-align: center;
-            padding: 2rem 1rem;
-            display: block;
-            text-decoration: none;
-            font-size: 20px;
-            margin: 50px 10%;
-            transition: all 300ms;
-            box-shadow: 0px 20px 57px -20px white;
-            color: white;
-        }
-
-        .liga-b:hover {
-            filter: brightness(120%);
-            transform: scale(1.05);
-        }
-
-        .subtext {
-            font-size: 15px;
-            padding: 0px 50px;
-        }
-    </style>
+    <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Pokellelo - Single Apps</title>
-
+    <title>llelo - Single Apps</title>
+    <link rel="stylesheet" href="hub/hub.css">
 </head>
 
 <body>
-    <div id="main">
+    <div class="blob blob-1"></div>
+    <div class="blob blob-2"></div>
+    <div class="blob blob-3"></div>
 
-    </div>
+    <header id="hero">
+        <span class="hero-badge">by llelo</span>
+        <h1>Single <span>Apps</span></h1>
+        <p>Tiny games and tools, one page each. Pick one and have fun.</p>
+
+        <div id="filters" role="tablist">
+            <button class="filter active" data-filter="all">All</button>
+            <button class="filter" data-filter="game">Games</button>
+            <button class="filter" data-filter="tool">Tools</button>
+            <button class="filter" data-filter="silly">Silly</button>
+        </div>
+    </header>
+
+    <main id="main"></main>
+
+    <footer>
+        <span id="app-count"></span> · Made for fun
+    </footer>
 </body>
-<script type="text/javascript">
-    const host = location.host == "" ? "" : location.href.slice(0, -10)
-    let d = document.getElementById("main")
-
-    const ar = [{ name: "Shrimp", ref: "shrimp/shrimp.html", text: "¿Are you a shrimp?" },
-    { name: "Just a clicker", ref: "clickme/clickme.html", text: "Simplistic exponential clicker" },
-    { name: "Befriend them", ref: "befriendthem/befriendthem.html", text: "Minigame to befriend pets" },
-    { name: "Lost characters", ref: "characters/characters.html", text: "Those special characters you don't know how to input" },
-    { name: "AD game", ref: "adgame/adgame.html", text: "That AD game you know" },
-    { name: "Allium Chinese", ref: "allium/allium.html", text: "You are just an onion" }
-    ]
-
-    ar.forEach(e => {
-        let b = document.createElement("a")
-        b.setAttribute("class", "liga-b")
-        b.setAttribute("href", host + e.ref)
-        b.innerHTML = e.name + "<br><p class='subtext'>" + e.text + "</p>"
-
-        d.appendChild(b);
-    });
-
-
-    let b = document.body
-    let deg = 180
-    window.addEventListener("wheel", event => {
-        deg += event.deltaY == 100 ? 5 : - 5
-        b.style.background = "linear-gradient(" + deg + "deg, #500ac2, #c03308)"
-    });
-</script>
+<script type="text/javascript" src="hub/hub.js"></script>
 
 </html>

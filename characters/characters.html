@@ -4,80 +4,40 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="./characters.css">
+    <title>llelo - Lost characters</title>
 
-    <style>
-        body {
-            color: white;
-            background: linear-gradient(30deg, #6200ff, #f8420b);
-            min-height: 100vh;
-            padding: 0;
-            margin: 0;
-        }
-
-        button {
-            padding: 20px 25px;
-            font-size: 20px;
-            background-color: #1d88df;
-            border: none;
-            color: white;
-            box-shadow: 0px 28px 57px -36px rgba(0, 0, 0, 0.75);
-            cursor: pointer;
-            height: 60px;
-            width: 60px;
-            margin: 5px;
-            box-sizing: border-box;
-
-        }
-
-        button:hover {
-            filter: brightness(1.3)
-        }
-    </style>
     <script src="../components/back-home.js"></script>
 </head>
 
 <body>
-    <header>
-        <h1> Just click them to add them to your clipboard</h1>
+    <header id="hero">
+        <h1>Lost <span>characters</span></h1>
+        <p>Those special characters you never know how to type. Click one to copy it.</p>
+
+        <div id="search-box">
+            <span class="search-icon">🔍</span>
+            <input id="search" type="search" placeholder="Search: euro, arrow, ñ, dash…  ( / )" autocomplete="off">
+        </div>
+
+        <div id="categories"></div>
     </header>
-    <div id="main">
-    </div>
 
+    <section id="recent-wrap" class="hidden">
+        <h2>Recently copied</h2>
+        <div id="recent"></div>
+    </section>
 
+    <main id="main"></main>
+    <p id="empty" class="hidden">Nothing found 🤷</p>
+
+    <footer>
+        <b>Alt</b> codes: hold Alt and type the number on the numeric keypad (Windows) ·
+        <b>⌥</b> shortcuts: US keyboard on Mac
+    </footer>
+
+    <div id="toast"></div>
 </body>
-<script type="text/javascript">
-    let d = document.getElementById("main")
-
-    const ar = []
-    const poblate_ar = (item, description) => {
-        ar.push({item:item, description:description})
-    }
-
-    poblate_ar("&bsol;", "înverted slash")
-    poblate_ar("~", "Curve script")
-    poblate_ar("@", "Arroba")
-    poblate_ar("`", "înverted accent")
-
-
-    ar.forEach(e => {
-        let b = document.createElement("button")
-        b.setAttribute("onclick", "copy_clipboard(this)")
-        b.innerHTML = e.item
-
-        d.appendChild(b);
-    });
-
-    const copy_clipboard = (t) => {
-        console.log(t)
-        var copyText = document.getElementById("myInput");
-
-        // Select the text field
-        //t.select();
-        //t.setSelectionRange(0, 99999); // For mobile devices
-
-        // Copy the text inside the text field
-        navigator.clipboard.writeText(t.innerText);
-    }
-</script>
+<script type="text/javascript" src="./characters.js"></script>
 
 </html>
