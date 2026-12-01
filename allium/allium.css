@@ -1,0 +1,101 @@
+body {
+  padding: 0px;
+  margin: 0px;
+  overscroll-behavior: contain;
+  background: linear-gradient(30deg, #000000, #112915);
+  color: white;
+  overflow: hidden;
+  min-height: 100vh;
+  font-family: sans-serif;
+}
+
+#field {
+  position: fixed;
+  inset: 0;
+}
+
+.allium {
+  position: absolute;
+  cursor: pointer;
+  user-select: none;
+  line-height: 1;
+  transform: translate(-50%, -50%);
+  transition: transform 100ms;
+  animation: spawn 300ms ease-out;
+}
+
+.allium:hover {
+  filter: brightness(1.2);
+}
+
+.allium:active {
+  transform: translate(-50%, -50%) scale(0.85);
+}
+
+.allium.main {
+  font-size: 90px;
+  z-index: 2;
+}
+
+.floating-text {
+  position: absolute;
+  pointer-events: none;
+  user-select: none;
+  font-weight: bold;
+  color: #b6ff9e;
+  transform: translate(-50%, -50%);
+  animation: float-up 800ms ease-out forwards;
+  z-index: 3;
+}
+
+#levelDisplay {
+  position: fixed;
+  left: 50%;
+  top: 10px;
+  transform: translateX(-50%);
+  padding: 12px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+  opacity: 0.85;
+  background-color: white;
+  border-radius: 25px;
+  color: black;
+  user-select: none;
+  z-index: 4;
+}
+
+#levelDisplay b {
+  font-size: 22px;
+}
+
+#btn-reset {
+  border: none;
+  border-radius: 10px;
+  padding: 4px 10px;
+  background-color: #1d6b2a;
+  color: white;
+  cursor: pointer;
+}
+
+@keyframes spawn {
+  from {
+    transform: translate(-50%, -50%) scale(0);
+  }
+  to {
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+@keyframes float-up {
+  from {
+    opacity: 1;
+    margin-top: 0;
+  }
+  to {
+    opacity: 0;
+    margin-top: -60px;
+  }
+}
