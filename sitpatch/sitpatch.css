@@ -148,12 +148,25 @@ body:not(.editing) .obj {
   cursor: pointer;
 }
 
-/* read-only details: hide the editing controls, keep the values visible */
-#details.view-only #swatches,
-#details.view-only #btn-rot-reset,
-#details.view-only #btn-delete-details,
-#details.view-only #f-rot {
-  display: none;
+/* read-only details: only name and notes are shown */
+#details.view-only .edit-only,
+#details.view-only #btn-delete-details {
+  display: none !important;
+}
+
+#details.view-only #f-notes {
+  min-height: 0;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  resize: none;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+#details.view-only #f-notes:placeholder-shown {
+  font-style: italic;
 }
 
 #details.view-only #f-name {
@@ -718,6 +731,25 @@ body.editing .obj.emoji:hover .glyph {
 }
 
 #f-name:focus {
+  border-color: var(--accent);
+}
+
+#f-notes {
+  min-height: 90px;
+  max-height: 40vh;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: rgba(0, 0, 0, 0.2);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 16px; /* 16px+ avoids iOS zoom on focus */
+  line-height: 1.45;
+  resize: vertical;
+  outline: none;
+}
+
+#f-notes:focus {
   border-color: var(--accent);
 }
 

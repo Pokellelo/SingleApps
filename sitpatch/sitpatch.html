@@ -86,12 +86,17 @@
             <input id="f-name" type="text" placeholder="Ej: Casa, Corral, Piscina…" maxlength="40">
         </label>
 
-        <div class="field" id="field-emoji">
+        <label class="field" id="field-notes">
+            <span>Notas</span>
+            <textarea id="f-notes" rows="4" maxlength="2000" placeholder="Ej: regar los martes, se plantó en 2024…"></textarea>
+        </label>
+
+        <div class="field edit-only" id="field-emoji">
             <span>Emoji</span>
             <button id="f-emoji" title="Cambiar emoji"></button>
         </div>
 
-        <div class="field" id="field-color">
+        <div class="field edit-only" id="field-color">
             <span>Color</span>
             <div class="color-row">
                 <input id="f-color" type="color">
@@ -99,7 +104,7 @@
             </div>
         </div>
 
-        <div class="field">
+        <div class="field edit-only">
             <span>Rotación</span>
             <div class="rot-row">
                 <input id="f-rot" type="range" min="0" max="359" step="1">
@@ -108,7 +113,7 @@
             </div>
         </div>
 
-        <div class="field">
+        <div class="field edit-only">
             <span>Tamaño</span>
             <div id="f-size" class="readonly"></div>
         </div>

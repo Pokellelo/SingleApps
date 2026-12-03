@@ -711,15 +711,20 @@ const fillDetails = () => {
   fEmoji.textContent = o.emoji || "";
   fName.placeholder = isEmoji ? "Nombre opcional…" : "Ej: Casa, Corral, Piscina…";
   fName.value = o.name;
+  fNotes.value = o.notes || "";
   fColor.value = o.color;
   fillSize(o);
 
-  // view mode: everything is shown but nothing can be changed
+  // view mode: only name and notes are shown, and they can't be changed
+  // (emoji, colour, rotation and size fields are .edit-only, hidden by CSS)
   const readOnly = !editMode;
   details.classList.toggle("view-only", readOnly);
   document.getElementById("details-title").textContent = readOnly ? "Detalles" : "Editar";
   fName.readOnly = readOnly;
   fName.placeholder = readOnly ? "Sin nombre" : fName.placeholder;
+  fNotes.readOnly = readOnly;
+  fNotes.placeholder = readOnly ? "Sin notas" : NOTES_PLACEHOLDER;
+  fitNotes();
   fColor.disabled = readOnly;
   fEmoji.disabled = readOnly;
   fRot.disabled = readOnly;
@@ -752,6 +757,21 @@ const setProp = (key, value) => {
 };
 
 fName.addEventListener("input", () => setProp("name", fName.value));
+
+/* ---- Notes ---- */
+const fNotes = document.getElementById("f-notes");
+const NOTES_PLACEHOLDER = fNotes.placeholder;
+
+// grow the box with its text (view mode reads like a paragraph, no scrollbar)
+const fitNotes = () => {
+  fNotes.style.height = "auto";
+  fNotes.style.height = Math.max(fNotes.scrollHeight, editMode ? 90 : 0) + 2 + "px";
+};
+
+fNotes.addEventListener("input", () => {
+  setProp("notes", fNotes.value);
+  fitNotes();
+});
 fColor.addEventListener("input", () => setProp("color", fColor.value));
 
 PALETTE.forEach((c) => {
@@ -772,8 +792,10 @@ document.getElementById("btn-delete-details").onclick = deleteSelected;
 
 /* ---- Keyboard ---- */
 window.addEventListener("keydown", (e) => {
-  if (e.target.tagName === "INPUT") {
-    if (e.key === "Enter" || e.key === "Escape") e.target.blur();
+  // typing in a field never triggers map shortcuts (Supr, R, arrows…)
+  if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") {
+    const multiline = e.target.tagName === "TEXTAREA";
+    if (e.key === "Escape" || (e.key === "Enter" && !multiline)) e.target.blur();
     return;
   }
   if (e.key === "Escape") {
@@ -831,6 +853,7 @@ fileInput.onchange = async () => {
       .map((o) => ({
         id: uid(),
         name: String(o.name || ""),
+        ...(o.notes ? { notes: String(o.notes) } : {}),
         shape: o.shape || "rect",
         ...(o.shape === "emoji" ? { emoji: String(o.emoji || "❓") } : {}),
         color: o.color || "#b0bec5",
