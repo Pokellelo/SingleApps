@@ -2,13 +2,21 @@
 // To add an app, add an entry here (ref is relative to index.html).
 const apps = [
   {
+    name: "Sitpatch",
+    ref: "sitpatch/sitpatch.html",
+    text: "Sketch an aerial map of your place: drag, resize and name each spot",
+    icon: "🗺️",
+    color: "#4fc38a",
+    tag: "tool",
+    isNew: true,
+  },
+  {
     name: "Egg me",
     ref: "eggme/eggme.html",
     text: "Crack the giant egg and collect what hatches",
     icon: "🥚",
     color: "#ffb347",
     tag: "game",
-    isNew: true,
   },
   {
     name: "AD game",
