@@ -37,31 +37,40 @@ const EMOJIS = [
 // Map shown when the page opens with nothing saved (or an empty map).
 // x/y/w/h are the object's unrotated box; r rotates it around its centre.
 const DEFAULT_MAP = [
-  // top
   { name: "Corral", shape: "rect", color: "#a1887f", x: 0, y: 0, w: 310, h: 180, r: 0 },
-  { name: "Pasto", shape: "rect", color: "#2e7d32", x: 410, y: 50, w: 310, h: 320, r: 0 },
+  { name: "Pasto", shape: "rect", color: "#2e7d32", x: 470, y: 10, w: 310, h: 320, r: 0 },
   { name: "Bodega", shape: "rect", color: "#ffb74d", x: 860, y: 0, w: 140, h: 120, r: 0 },
-  // left side
-  { name: "Pasto", shape: "rect", color: "#2e7d32", x: -15, y: 225, w: 230, h: 200, r: 270 },
-  { name: "Estanque", shape: "hexagon", color: "#4fc3f7", x: 120, y: 510, w: 130, h: 120, r: 0 },
-  { name: "Pasto", shape: "rect", color: "#2e7d32", x: -15, y: 690, w: 230, h: 200, r: 270 },
-  // right side
+  { name: "Estanque", shape: "hexagon", color: "#4fc3f7", x: 140, y: 510, w: 130, h: 120, r: 0 },
+  { name: "Pasto", shape: "rect", color: "#2e7d32", x: 75, y: 665, w: 210, h: 270, r: 270 },
   { name: "Guayaba", shape: "emoji", emoji: "🌲", color: "#81c784", x: 800, y: 240, w: 70, h: 70, r: 0 },
   { name: "Limon", shape: "emoji", emoji: "🌲", color: "#81c784", x: 780, y: 510, w: 70, h: 70, r: 0 },
   { name: "Lima", shape: "emoji", emoji: "🌲", color: "#81c784", x: 920, y: 570, w: 70, h: 70, r: 0 },
-  { name: "Casa", shape: "rect", color: "#e57373", x: 840, y: 750, w: 150, h: 270, r: 0 },
-  // bottom: trees, coconut grove, pool and fence
+  { name: "Casa", shape: "rect", color: "#e57373", x: 840, y: 750, w: 150, h: 250, r: 0 },
   { name: "Tamarindo", shape: "emoji", emoji: "🌲", color: "#81c784", x: 140, y: 1120, w: 70, h: 70, r: 270 },
   { name: "Oregano", shape: "emoji", emoji: "🌲", color: "#81c784", x: 900, y: 1120, w: 70, h: 70, r: 270 },
   { name: "Nance", shape: "emoji", emoji: "🌲", color: "#81c784", x: 30, y: 1270, w: 70, h: 70, r: 270 },
-  { name: "Coco", shape: "emoji", emoji: "🌴", color: "#81c784", x: 310, y: 1200, w: 70, h: 70, r: 0 },
-  { name: "Coco", shape: "emoji", emoji: "🌴", color: "#81c784", x: 610, y: 1200, w: 70, h: 70, r: 0 },
-  { name: "Coco", shape: "emoji", emoji: "🌴", color: "#81c784", x: 310, y: 1310, w: 70, h: 70, r: 0 },
-  { name: "Coco", shape: "emoji", emoji: "🌴", color: "#81c784", x: 610, y: 1310, w: 70, h: 70, r: 0 },
-  { name: "Coco", shape: "emoji", emoji: "🌴", color: "#81c784", x: 310, y: 1430, w: 70, h: 70, r: 0 },
-  { name: "Coco", shape: "emoji", emoji: "🌴", color: "#81c784", x: 610, y: 1430, w: 70, h: 70, r: 0 },
-  { name: "Piscina", shape: "rounded", color: "#4fc3f7", x: 880, y: 1370, w: 80, h: 120, r: 0 },
+  { name: "Coco", shape: "emoji", emoji: "🌴", color: "#81c784", x: 310, y: 1270, w: 70, h: 70, r: 0 },
+  { name: "Coco", shape: "emoji", emoji: "🌴", color: "#81c784", x: 610, y: 1280, w: 70, h: 70, r: 0 },
+  { name: "Coco", shape: "emoji", emoji: "🌴", color: "#81c784", x: 310, y: 1380, w: 70, h: 70, r: 0 },
+  { name: "Coco", shape: "emoji", emoji: "🌴", color: "#81c784", x: 610, y: 1380, w: 70, h: 70, r: 0 },
+  { name: "Coco", shape: "emoji", emoji: "🌴", color: "#81c784", x: 310, y: 1480, w: 70, h: 70, r: 0 },
+  { name: "Coco", shape: "emoji", emoji: "🌴", color: "#81c784", x: 610, y: 1480, w: 70, h: 70, r: 0 },
+  { name: "Piscina", shape: "rounded", color: "#4fc3f7", x: 850, y: 1350, w: 100, h: 130, r: 0 },
   { name: "Reja", shape: "rect", color: "#e57373", x: 390, y: 1570, w: 210, h: 30, r: 0 },
+  { name: "camino", shape: "rect", color: "#b0bec5", x: 595, y: 415, w: 620, h: 40, r: 270 },
+  { name: "Pozo", shape: "ellipse", color: "#4fc3f7", x: 800, y: 1040, w: 70, h: 70, r: 0 },
+  { name: "Tinaco", shape: "ellipse", color: "#4fc3f7", x: 690, y: 910, w: 80, h: 80, r: 270 },
+  { name: "Mango", shape: "emoji", emoji: "🌲", color: "#81c784", x: 570, y: 640, w: 70, h: 70, r: 0 },
+  { name: "Pasto", shape: "rect", color: "#2e7d32", x: 480, y: 360, w: 230, h: 270, r: 0 },
+  { name: "Ciruela", shape: "emoji", emoji: "🌲", color: "#81c784", x: 730, y: 1490, w: 70, h: 70, r: 0 },
+  { name: "", shape: "emoji", emoji: "🌳", color: "#ffb74d", x: 200, y: 1450, w: 120, h: 120, r: 0 },
+  { name: "", shape: "emoji", emoji: "🌳", color: "#ffb74d", x: 700, y: 1080, w: 120, h: 120, r: 270 },
+  { name: "camino", shape: "rect", color: "#b0bec5", x: 0, y: 180, w: 310, h: 30, r: 0 },
+  { name: "Pasto", shape: "rect", color: "#2e7d32", x: 60, y: 210, w: 210, h: 270, r: 270 },
+  { name: "", shape: "emoji", emoji: "🌳", color: "#ffb74d", x: 200, y: 220, w: 70, h: 70, r: 180 },
+  { name: "", shape: "emoji", emoji: "🌳", color: "#ffb74d", x: 70, y: 220, w: 70, h: 70, r: 180 },
+  { name: "", shape: "emoji", emoji: "🌳", color: "#ffb74d", x: 300, y: 830, w: 120, h: 120, r: 270 },
+  { name: "", shape: "emoji", emoji: "🌳", color: "#ffb74d", x: 330, y: 860, w: 120, h: 120, r: 270 },
 ];
 
 /* Old maps were horizontal (1600 × 1000). Turn them 90° clockwise onto the
