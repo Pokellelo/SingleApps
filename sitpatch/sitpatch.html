@@ -29,6 +29,7 @@
         </div>
 
         <div class="group" id="actions">
+            <button class="action toggle" id="btn-edit-toggle" title="Permitir mover, cambiar tamaño, girar, agregar y borrar objetos" aria-pressed="false">✏️ Modo edición <span class="switch"></span></button>
             <button class="action toggle" id="btn-zoom-toggle" title="Mostrar u ocultar los botones de zoom" aria-pressed="false">🔍 Zoom <span class="switch"></span></button>
             <button class="action" id="btn-export" title="Descargar el mapa como archivo">⬇ Exportar</button>
             <button class="action" id="btn-import" title="Cargar un mapa desde archivo">⬆ Importar</button>
@@ -76,7 +77,7 @@
     <!-- Details panel -->
     <aside id="details" class="closed">
         <div class="details-header">
-            <h2>Detalles</h2>
+            <h2 id="details-title">Detalles</h2>
             <button id="btn-close-details" aria-label="Cerrar">✕</button>
         </div>
 

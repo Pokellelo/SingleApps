@@ -136,6 +136,49 @@ button {
   background: rgba(239, 83, 80, 0.15);
 }
 
+/* ---- View mode (body without .editing): look, don't touch ---- */
+body:not(.editing) .handle,
+body:not(.editing) #shapes .tool[data-shape],
+body:not(.editing) #btn-emoji,
+body:not(.editing) .group-label {
+  display: none !important;
+}
+
+body:not(.editing) .obj {
+  cursor: pointer;
+}
+
+/* read-only details: hide the editing controls, keep the values visible */
+#details.view-only #swatches,
+#details.view-only #btn-rot-reset,
+#details.view-only #btn-delete-details,
+#details.view-only #f-rot {
+  display: none;
+}
+
+#details.view-only #f-name {
+  border-color: transparent;
+  background: transparent;
+  padding-left: 0;
+  font-weight: 700;
+  font-size: 18px;
+}
+
+#details.view-only #f-rot-value {
+  min-width: 0;
+  text-align: left;
+}
+
+#details.view-only #f-color,
+#details.view-only #f-emoji {
+  cursor: default;
+  opacity: 1;
+}
+
+#details.view-only #f-emoji:hover {
+  border-color: var(--border);
+}
+
 /* on/off option with a small switch */
 .action.toggle {
   display: flex;
@@ -284,16 +327,45 @@ button {
   cursor: grabbing;
 }
 
+/* Shapes: lit from the top-left, soft inner rim, a faint texture and a
+   shadow on the ground. All sizes are in map units so they zoom with it. */
 .shape {
   position: absolute;
   inset: 0;
-  background: var(--color);
-  box-shadow: inset 0 0 0 calc(3px * var(--inv, 1)) rgba(0, 0, 0, 0.15);
-  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.25));
+  border-radius: 0; /* square corners; only "rounded" and "ellipse" are round */
+  background-color: var(--color);
+  background-image:
+    radial-gradient(120% 90% at 22% 12%, rgba(255, 255, 255, 0.18), transparent 55%),
+    linear-gradient(160deg,
+      color-mix(in srgb, var(--color) 92%, white),
+      var(--color) 45%,
+      color-mix(in srgb, var(--color) 78%, black));
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 255, 255, 0.18),
+    inset 0 -8px 16px rgba(0, 0, 0, 0.18);
+  filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.3));
+  overflow: hidden;
+  transition: filter 150ms;
+}
+
+/* faint diagonal texture so large areas don't look flat */
+.shape::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: repeating-linear-gradient(45deg,
+    rgba(255, 255, 255, 0.05) 0 6px,
+    transparent 6px 16px);
+  pointer-events: none;
+}
+
+body.editing .obj:hover .shape {
+  filter: brightness(1.07) drop-shadow(0 8px 12px rgba(0, 0, 0, 0.35));
 }
 
 .obj.rounded .shape {
-  border-radius: 18%;
+  border-radius: 22%;
 }
 
 .obj.ellipse .shape {
@@ -301,13 +373,16 @@ button {
 }
 
 .obj.triangle .shape {
+  border-radius: 0;
   clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }
 
 .obj.hexagon .shape {
+  border-radius: 0;
   clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
 }
 
+/* name in a small dark pill: readable on any colour */
 .label {
   position: absolute;
   inset: 0;
@@ -316,13 +391,26 @@ button {
   justify-content: center;
   padding: 4px;
   text-align: center;
-  font-weight: 700;
-  font-size: 22px;
-  line-height: 1.1;
-  color: var(--label, #111);
-  overflow: hidden;
-  word-break: break-word;
   pointer-events: none;
+}
+
+.label span {
+  max-width: 100%;
+  padding: 3px 12px 4px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.3);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-weight: 700;
+  font-size: 20px;
+  line-height: 1.15;
+  letter-spacing: 0.01em;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  overflow-wrap: normal; /* never split a word letter by letter */
+}
+
+.label span:empty {
+  display: none;
 }
 
 .obj.triangle .label {
@@ -343,7 +431,12 @@ button {
   font-size: var(--esize, 100px);
   line-height: 1;
   pointer-events: none;
-  filter: drop-shadow(0 6px 5px rgba(0, 0, 0, 0.3));
+  filter: drop-shadow(0 8px 6px rgba(0, 0, 0, 0.35));
+  transition: transform 150ms;
+}
+
+body.editing .obj.emoji:hover .glyph {
+  transform: scale(1.06);
 }
 
 .obj.emoji .label {
@@ -353,18 +446,24 @@ button {
   width: max-content;
   max-width: 300px;
   transform: translateX(-50%);
-  padding: 2px 8px;
-  font-size: 18px;
-  color: white;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+  padding: 2px 0 0;
 }
 
+.obj.emoji .label span {
+  padding: 2px 9px 3px;
+  font-size: 15px;
+  background: rgba(0, 0, 0, 0.42);
+}
+
+/* selection: soft glowing outline (stays the same thickness at any zoom) */
 .obj.selected::after {
   content: "";
   position: absolute;
-  inset: calc(-4px * var(--inv, 1));
-  border: calc(2px * var(--inv, 1)) dashed var(--select);
-  border-radius: 4px;
+  inset: calc(-6px * var(--inv, 1));
+  border: calc(2px * var(--inv, 1)) solid var(--select);
+  border-radius: 0;
+  box-shadow: 0 0 0 calc(4px * var(--inv, 1)) rgba(255, 213, 79, 0.25),
+    0 0 calc(18px * var(--inv, 1)) rgba(255, 213, 79, 0.35);
   pointer-events: none;
 }
 

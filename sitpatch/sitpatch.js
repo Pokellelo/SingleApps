@@ -113,6 +113,7 @@ const fColor = document.getElementById("f-color");
 const fSize = document.getElementById("f-size");
 
 let objects = []; // array order = drawing order (last on top)
+let editMode = false; // see setEditMode
 let selectedId = null;
 let scale = 1;
 
@@ -230,11 +231,11 @@ const render = () => {
     el.innerHTML =
       '<div class="shape"></div>' +
       (o.shape === "emoji" ? '<div class="glyph"></div>' : "") +
-      '<div class="label"></div>' +
+      '<div class="label"><span></span></div>' +
       ["nw", "ne", "sw", "se"].map((c) => `<span class="handle ${c}" data-corner="${c}"></span>`).join("") +
       '<span class="handle rot" data-rotate="1" title="Girar (Shift = libre)"></span>';
     el.style.transform = `rotate(${o.r || 0}deg)`;
-    el.querySelector(".label").textContent = o.name;
+    el.querySelector(".label span").textContent = o.name;
     if (o.shape === "emoji") {
       el.querySelector(".glyph").textContent = o.emoji;
       el.style.setProperty("--esize", emojiSize(o) + "px");
@@ -467,9 +468,14 @@ board.addEventListener("pointerdown", (e) => {
   if (pointers.size > 2) return;
 
   const el = e.target.closest(".obj");
-  if (!el) {
+  // empty map, or any object outside edit mode → pan the view;
+  // a tap (no drag) on an object then shows its details (read-only)
+  if (!el || !editMode) {
     const b = boardPoint(e);
-    action = { type: "pan", startX: b.x, startY: b.y, panX: view.panX, panY: view.panY, moved: false };
+    action = {
+      type: "pan", startX: b.x, startY: b.y, panX: view.panX, panY: view.panY, moved: false,
+      tapId: el ? el.dataset.id : null,
+    };
     return;
   }
 
@@ -588,7 +594,15 @@ const endPointer = (e, cancelled) => {
   if (!action) return;
 
   if (action.type === "pan") {
-    if (!action.moved && !cancelled) select(null); // tap on empty map
+    if (!action.moved && !cancelled) {
+      if (action.tapId) {
+        // view mode: tapping an object shows its details directly
+        select(action.tapId);
+        openDetails();
+      } else {
+        select(null); // tap on empty map
+      }
+    }
   } else {
     const el = layer.querySelector(`[data-id="${action.id}"]`);
     if (el) el.classList.remove("dragging");
@@ -699,6 +713,16 @@ const fillDetails = () => {
   fName.value = o.name;
   fColor.value = o.color;
   fillSize(o);
+
+  // view mode: everything is shown but nothing can be changed
+  const readOnly = !editMode;
+  details.classList.toggle("view-only", readOnly);
+  document.getElementById("details-title").textContent = readOnly ? "Detalles" : "Editar";
+  fName.readOnly = readOnly;
+  fName.placeholder = readOnly ? "Sin nombre" : fName.placeholder;
+  fColor.disabled = readOnly;
+  fEmoji.disabled = readOnly;
+  fRot.disabled = readOnly;
   document.querySelectorAll(".swatch").forEach((s) => s.classList.toggle("active", s.dataset.color === o.color));
 };
 
@@ -711,10 +735,10 @@ const closeDetails = () => details.classList.add("closed");
 
 const setProp = (key, value) => {
   const o = byId(selectedId);
-  if (!o) return;
+  if (!o || !editMode) return;
   o[key] = value;
   const el = layer.querySelector(`[data-id="${o.id}"]`);
-  if (key === "name") el.querySelector(".label").textContent = value;
+  if (key === "name") el.querySelector(".label span").textContent = value;
   if (key === "emoji") {
     el.querySelector(".glyph").textContent = value;
     fEmoji.textContent = value;
@@ -758,6 +782,9 @@ window.addEventListener("keydown", (e) => {
     closeDetails();
     select(null);
   }
+  // everything below changes the map: only in edit mode
+  if (!editMode) return;
+
   if ((e.key === "Delete" || e.key === "Backspace") && selectedId) deleteSelected();
 
   // R rotates 15° clockwise, Shift+R counter-clockwise
@@ -835,6 +862,36 @@ actionsBox.addEventListener("click", (e) => {
   if (e.target.closest("button")) actionsBox.classList.remove("open");
 });
 
+/* ---- Edit mode (off by default, every time the page opens) ----
+   Off  → view only: tap an object to see its details, drag moves the map.
+   On   → tap opens the object menu; move, resize, rotate, add, delete. */
+const btnEditToggle = document.getElementById("btn-edit-toggle");
+const HINTS = {
+  view: {
+    desktop: "Modo vista · clic en un objeto para ver sus detalles · arrastra para moverte · rueda para zoom · activa ✏️ Modo edición para cambiar el mapa",
+    touch: "Modo vista · toca un objeto para ver sus detalles · arrastra para moverte · pellizca para zoom",
+  },
+  edit: {
+    desktop: "Modo edición · arrastra para mover · clic para opciones · esquinas para cambiar tamaño · ● de arriba o R para girar · Supr para borrar",
+    touch: "Modo edición · toca un objeto para opciones · arrastra para moverlo · esquinas para tamaño · ● para girar",
+  },
+};
+
+function setEditMode(on) {
+  editMode = on;
+  document.body.classList.toggle("editing", on);
+  btnEditToggle.classList.toggle("on", on);
+  btnEditToggle.setAttribute("aria-pressed", on);
+  const hints = HINTS[on ? "edit" : "view"];
+  document.getElementById("hint").textContent = hints.desktop;
+  document.getElementById("hint-touch").textContent = hints.touch;
+  closeMenu();
+  closePicker();
+  if (!details.classList.contains("closed")) fillDetails(); // switch panel between view / edit
+}
+
+btnEditToggle.onclick = () => setEditMode(!editMode);
+
 /* ---- Zoom buttons on/off (off by default, remembered per browser) ---- */
 const ZOOM_UI_KEY = "sitpatch-zoom-controls";
 const zoomControls = document.getElementById("zoom-controls");
@@ -885,3 +942,4 @@ objects.forEach(keepInside);
 save(); // stores converted old maps in the new format right away
 updateFit();
 render();
+setEditMode(false); // always open in view mode
