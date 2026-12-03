@@ -70,7 +70,6 @@ const DEFAULT_MAP = [
   { name: "", shape: "emoji", emoji: "🌳", color: "#ffb74d", x: 200, y: 220, w: 70, h: 70, r: 180 },
   { name: "", shape: "emoji", emoji: "🌳", color: "#ffb74d", x: 70, y: 220, w: 70, h: 70, r: 180 },
   { name: "", shape: "emoji", emoji: "🌳", color: "#ffb74d", x: 300, y: 830, w: 120, h: 120, r: 270 },
-  { name: "", shape: "emoji", emoji: "🌳", color: "#ffb74d", x: 330, y: 860, w: 120, h: 120, r: 270 },
 ];
 
 /* Old maps were horizontal (1600 × 1000). Turn them 90° clockwise onto the
