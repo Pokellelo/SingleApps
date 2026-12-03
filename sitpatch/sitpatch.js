@@ -827,6 +827,28 @@ actionsBox.addEventListener("click", (e) => {
   if (e.target.closest("button")) actionsBox.classList.remove("open");
 });
 
+/* ---- Zoom buttons on/off (off by default, remembered per browser) ---- */
+const ZOOM_UI_KEY = "sitpatch-zoom-controls";
+const zoomControls = document.getElementById("zoom-controls");
+const btnZoomToggle = document.getElementById("btn-zoom-toggle");
+
+const setZoomControls = (on) => {
+  zoomControls.classList.toggle("hidden", !on);
+  btnZoomToggle.classList.toggle("on", on);
+  btnZoomToggle.setAttribute("aria-pressed", on);
+  try {
+    localStorage.setItem(ZOOM_UI_KEY, on ? "1" : "0");
+  } catch (e) {}
+};
+
+btnZoomToggle.onclick = () => setZoomControls(zoomControls.classList.contains("hidden"));
+
+let zoomUiOn = false;
+try {
+  zoomUiOn = localStorage.getItem(ZOOM_UI_KEY) === "1";
+} catch (e) {}
+setZoomControls(zoomUiOn);
+
 document.getElementById("btn-reset").onclick = () => {
   if (!confirm("¿Volver al mapa inicial? Se perderán los cambios actuales.")) return;
   objects = defaultObjects();

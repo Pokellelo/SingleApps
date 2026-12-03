@@ -29,6 +29,7 @@
         </div>
 
         <div class="group" id="actions">
+            <button class="action toggle" id="btn-zoom-toggle" title="Mostrar u ocultar los botones de zoom" aria-pressed="false">🔍 Zoom <span class="switch"></span></button>
             <button class="action" id="btn-export" title="Descargar el mapa como archivo">⬇ Exportar</button>
             <button class="action" id="btn-import" title="Cargar un mapa desde archivo">⬆ Importar</button>
             <button class="action" id="btn-reset" title="Volver al mapa inicial">↺ Reiniciar</button>
@@ -40,7 +41,7 @@
     <main id="stage">
         <div id="board">
             <div id="layer"></div>
-            <div class="zoom-controls">
+            <div class="zoom-controls hidden" id="zoom-controls">
                 <button id="btn-zoom-in" title="Acercar">+</button>
                 <span id="zoom-level">100%</span>
                 <button id="btn-zoom-out" title="Alejar">−</button>

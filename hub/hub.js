@@ -70,9 +70,17 @@ const apps = [
 
 const tagLabels = { game: "Game", tool: "Tool", silly: "Silly" };
 
-// Base URL: everything up to the last "/" of the current page.
-// Works locally (file://), on a server, and through html-preview.github.io.
-const base = location.host == "" ? "" : location.href.slice(0, location.href.lastIndexOf("/") + 1);
+// Link to an app, relative to this page.
+// html-preview: https://html-preview.github.io/?url=<github URL of index.html>
+//   → resolve the app against the GitHub URL and wrap it in the preview URL.
+// Anywhere else (file opened locally, any web server) → resolve against the page.
+const appHref = (ref) => {
+  const previewed = new URLSearchParams(location.search).get("url");
+  if (location.hostname === "html-preview.github.io" && previewed) {
+    return location.origin + location.pathname + "?url=" + new URL(ref, previewed).href;
+  }
+  return new URL(ref, location.href).href;
+};
 
 const main = document.getElementById("main");
 
@@ -83,7 +91,7 @@ const render = (filter) => {
     .forEach((app, i) => {
       const card = document.createElement("a");
       card.className = "card";
-      card.href = base + app.ref;
+      card.href = appHref(app.ref);
       card.style.setProperty("--accent", app.color);
       card.style.animationDelay = i * 60 + "ms";
       card.innerHTML = `
