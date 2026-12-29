@@ -2,7 +2,7 @@
 // To add an app, add an entry here (ref is relative to index.html).
 const apps = [
   {
-    name: "Sheetplay",
+    name: "Sheet Helper",
     ref: "sheetplay/sheetplay.html",
     text: "Open piano sheet music and follow it in time with a moving cursor",
     icon: "🎹",

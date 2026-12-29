@@ -5,6 +5,11 @@
   --text: #f1eef7;
   --muted: #a9a2b8;
   --accent: #ff6f91;
+  --on-accent: #2a0713;
+  --button: #302b3b;
+  --button-hover: #3d374b;
+  --field: #17151c;
+  --focus: #fff;
 }
 
 * {
@@ -63,7 +68,7 @@ body {
   padding: 8px 14px;
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: #302b3b;
+  background: var(--button);
   color: var(--text);
   font: inherit;
   white-space: nowrap;
@@ -71,14 +76,14 @@ body {
 }
 
 .btn:hover {
-  background: #3d374b;
+  background: var(--button-hover);
 }
 
 .btn.active,
 .btn.primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #2a0713;
+  color: var(--on-accent);
   font-weight: 600;
 }
 
@@ -88,7 +93,7 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid #fff;
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
@@ -317,7 +322,7 @@ select {
   padding: 6px 8px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: #17151c;
+  background: var(--field);
   color: var(--text);
   font: inherit;
 }
@@ -369,10 +374,18 @@ input[type="number"] {
   transform: translateX(-50%);
   border: 1px solid var(--border);
   border-radius: 12px;
-  background: #3d374b;
+  background: var(--button-hover);
+}
+
+#btn-full {
+  display: none;
 }
 
 @media (max-width: 700px) {
+  body:not(.nxt) #btn-tablet {
+    display: none;
+  }
+
   #stage {
     padding: 6px;
   }
@@ -401,5 +414,259 @@ input[type="number"] {
     overflow-x: auto;
     width: 100%;
     padding-bottom: 4px;
+  }
+}
+
+/* ---- TCL NXTPAPER 14 ----
+   14.3" matte screen, 3:2, 2400 x 1600 px. Matte paper-like screens show dark
+   colours washed out, so everything is dark ink on light paper, without shadows,
+   and still readable in the tablet's greyscale modes. */
+.nxt {
+  --bg: #e4e0d6;
+  --bar: #f7f4ec;
+  --border: #8d877a;
+  --text: #1a1814;
+  --muted: #55503f;
+  --accent: #a3123c;
+  --on-accent: #fff;
+  --button: #fff;
+  --button-hover: #ece7da;
+  --field: #fff;
+  --focus: #1a1814;
+  display: grid;
+  grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  grid-template-areas: "top" "edit" "stage" "player";
+  font-size: 17px;
+  touch-action: manipulation;
+}
+
+.nxt #topbar {
+  grid-area: top;
+  min-height: 64px;
+}
+
+.nxt #editbar {
+  grid-area: edit;
+}
+
+.nxt #stage {
+  grid-area: stage;
+  padding: 0;
+  overscroll-behavior: contain;
+}
+
+.nxt #player {
+  grid-area: player;
+}
+
+.nxt #btn-full {
+  display: block;
+}
+
+/* fingers need room */
+.nxt .btn,
+.nxt select,
+.nxt input[type="number"] {
+  min-height: 48px;
+}
+
+.nxt .btn:hover {
+  background: var(--button);
+}
+
+.nxt .btn:active {
+  background: var(--button-hover);
+}
+
+.nxt .btn.active,
+.nxt .btn.primary {
+  background: var(--accent);
+}
+
+.nxt .round {
+  width: 60px;
+  height: 60px;
+  font-size: 22px;
+}
+
+.nxt input[type="checkbox"] {
+  width: 26px;
+  height: 26px;
+}
+
+.nxt input[type="range"] {
+  height: 36px;
+}
+
+.nxt #seek {
+  margin: 0;
+}
+
+.nxt #player label {
+  min-height: 48px;
+}
+
+.nxt #zoom {
+  width: 130px;
+}
+
+.nxt #edit-hint,
+.nxt #where span,
+.nxt #empty .small {
+  font-size: 15px;
+}
+
+.nxt .back-home {
+  top: 8px;
+  padding: 13px 16px;
+  border: 1px solid var(--border);
+  background: var(--button);
+  color: var(--text);
+  box-shadow: none;
+}
+
+.nxt #pop {
+  width: 330px;
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  box-shadow: none;
+}
+
+/* the sheet uses the whole width */
+.nxt #pages {
+  width: calc(100% * var(--zoom));
+}
+
+.nxt .page {
+  margin-bottom: 10px;
+}
+
+.nxt .measure:hover {
+  background: none;
+}
+
+.nxt .measure.current {
+  background: rgba(163, 18, 60, 0.13);
+}
+
+.nxt.editing .measure {
+  background: rgba(40, 110, 255, 0.07);
+}
+
+.nxt.editing .measure:nth-child(even) {
+  background: rgba(40, 110, 255, 0.16);
+}
+
+.nxt #cursor {
+  width: 5px;
+  background: #a3123c;
+  box-shadow: 0 0 0 3px rgba(163, 18, 60, 0.25);
+}
+
+.nxt #count {
+  color: #a3123c;
+  font-size: 240px;
+}
+
+.nxt .barline {
+  width: 34px;
+  margin-left: -17px;
+}
+
+.nxt .barline::after {
+  inset: 0 16px;
+}
+
+.nxt .edge {
+  height: 28px;
+  margin-top: -14px;
+}
+
+.nxt .edge::after {
+  inset: 12px 0;
+}
+
+.nxt .badge {
+  font-size: 13px;
+}
+
+/* while playing, only the sheet and the player */
+.nxt.playing #topbar,
+.nxt.playing .back-home {
+  display: none;
+}
+
+@media (orientation: portrait) {
+  .nxt .brand {
+    display: none;
+  }
+
+  .nxt .group:last-child {
+    justify-content: space-between;
+    width: 100%;
+    gap: 4px 14px;
+  }
+
+  /* nearly the whole page fits; pausing brings the settings back */
+  .nxt.playing .group:last-child {
+    display: none;
+  }
+}
+
+/* on its side the controls stand beside the sheet, which keeps the full height */
+@media (orientation: landscape) {
+  .nxt {
+    grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) auto;
+    grid-template-areas: "top player" "edit player" "stage player";
+  }
+
+  .nxt #topbar {
+    padding-right: 16px;
+  }
+
+  .nxt:has(#player.hidden) #topbar {
+    padding-right: 120px;
+  }
+
+  .nxt #player {
+    width: 256px;
+    padding: 68px 16px 10px;
+    border-top: 0;
+    border-left: 1px solid var(--border);
+    overflow-y: auto;
+  }
+
+  .nxt.playing #player {
+    padding-top: 10px;
+  }
+
+  .nxt .group:last-child {
+    flex-flow: column nowrap;
+    align-items: stretch;
+    gap: 2px;
+    width: 100%;
+    padding: 0;
+    overflow: visible;
+  }
+
+  .nxt #controls {
+    gap: 6px;
+  }
+
+  .nxt #where {
+    width: 100%;
+  }
+
+  .nxt .group:last-child label {
+    justify-content: space-between;
+    white-space: normal;
+  }
+
+  .nxt .group:last-child input[type="checkbox"] {
+    order: 1;
+  }
+
+  .nxt #bpm {
+    margin-left: auto;
   }
 }

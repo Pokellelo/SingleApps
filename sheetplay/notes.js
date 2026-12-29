@@ -1,4 +1,4 @@
-// Sheetplay — reads the notes of a page, so they can be played.
+// Sheet Helper — reads the notes of a page, so they can be played.
 //
 // readSymbols(canvas) looks at the pixels: noteheads, stems, beams, rests,
 // accidentals and clefs of every staff. It runs once per page.

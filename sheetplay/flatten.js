@@ -1,4 +1,4 @@
-// Sheetplay — flattens photos of sheet music, like a scanner app does.
+// Sheet Helper — flattens photos of sheet music, like a scanner app does.
 //
 // A photographed page is tilted, curved and seen in perspective, so its staff
 // lines are neither level nor straight. flatten(canvas) follows every staff

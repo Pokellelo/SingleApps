@@ -1,4 +1,4 @@
-// Sheetplay — follow piano sheet music with a cursor that moves in time.
+// Sheet Helper — follow piano sheet music with a cursor that moves in time.
 //
 // 1. Every page is drawn to a canvas (PDF.js for PDFs) and straightened.
 // 2. detectRows() finds the staves, joins them into rows and finds the barlines.
@@ -748,6 +748,7 @@ const play = () => {
   nextClick = 0;
   anchor();
   playing = true;
+  document.body.classList.add("playing");
   restartSounds();
   const schedule = () => {
     scheduleClicks();
@@ -768,6 +769,7 @@ const play = () => {
 const pause = () => {
   if (!playing) return;
   playing = false;
+  document.body.classList.remove("playing");
   clearInterval(clickTimer);
   silence();
   wakeLock?.release();
@@ -864,12 +866,17 @@ const showPosition = () => {
   const key = e.p + "-" + e.r;
   if (playing && key !== shownRow) {
     shownRow = key;
-    const stage = $("stage");
-    const box = overlay.getBoundingClientRect();
-    const y = stage.scrollTop + box.top - stage.getBoundingClientRect().top + row.top * box.height;
-    const px = stage.scrollLeft + box.left + row.bars[0] * box.width - stage.clientWidth * 0.2;
-    stage.scrollTo({ top: y - stage.clientHeight * 0.08, left: px, behavior: "smooth" });
+    showRow(e, "smooth");
   }
+};
+
+const showRow = (e, behavior) => {
+  const row = pages[e.p].rows[e.r];
+  const stage = $("stage");
+  const box = pages[e.p].overlay.getBoundingClientRect();
+  const y = stage.scrollTop + box.top - stage.getBoundingClientRect().top + row.top * box.height;
+  const px = stage.scrollLeft + box.left + row.bars[0] * box.width - stage.clientWidth * 0.2;
+  stage.scrollTo({ top: y - stage.clientHeight * 0.08, left: px, behavior });
 };
 
 const div = (cls, css, parent) => {
@@ -1196,6 +1203,52 @@ $("notes").onchange = (e) => {
   }
 };
 $("zoom").oninput = (e) => $("pages").style.setProperty("--zoom", e.target.value / 100);
+
+/* ---- design for the TCL NXTPAPER 14 tablet ---- */
+
+const setTablet = (on) => {
+  document.body.classList.toggle("nxt", on);
+  $("btn-tablet").classList.toggle("active", on);
+  $("btn-tablet").setAttribute("aria-pressed", on);
+  document.querySelector("meta[name=theme-color]").content = on ? "#f7f4ec" : "#23202b";
+};
+const wantsTablet = () => {
+  try {
+    const saved = localStorage.getItem("sheetplay-tablet");
+    if (saved) return saved === "on";
+  } catch {
+    // storage blocked: go by the screen
+  }
+  // never chosen: on by itself if the screen is an Android one of 2400 x 1600
+  const sides = [screen.width, screen.height].map((v) => v * devicePixelRatio).sort((a, b) => a - b);
+  return /Android/.test(navigator.userAgent) && Math.abs(sides[0] - 1600) < 12 && Math.abs(sides[1] - 2400) < 12;
+};
+setTablet(wantsTablet());
+$("btn-tablet").onclick = () => {
+  const on = !document.body.classList.contains("nxt");
+  setTablet(on);
+  if (!on && document.fullscreenElement) document.exitFullscreen();
+  try {
+    localStorage.setItem("sheetplay-tablet", on ? "on" : "off");
+  } catch {
+    // it just won't be remembered
+  }
+};
+$("btn-full").onclick = () => {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen().catch(() => toast("Full screen isn't available here."));
+};
+document.addEventListener("fullscreenchange", () => {
+  const on = Boolean(document.fullscreenElement);
+  $("btn-full").textContent = on ? "Exit full screen" : "Full screen";
+  $("btn-full").setAttribute("aria-pressed", on);
+});
+// turning the tablet keeps the current row in view
+matchMedia("(orientation: portrait)").addEventListener("change", () => {
+  closePop();
+  const e = entryAt(Math.max(pos, 0));
+  if (e) requestAnimationFrame(() => showRow(e, "instant"));
+});
 
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") closePop();

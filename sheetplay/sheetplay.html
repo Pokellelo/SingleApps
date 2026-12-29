@@ -6,16 +6,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#23202b">
     <link rel="stylesheet" href="./sheetplay.css">
-    <title>llelo - Sheetplay</title>
+    <title>llelo - Sheet Helper</title>
 
     <script src="../components/back-home.js"></script>
 </head>
 
 <body>
     <header id="topbar">
-        <div class="brand">🎹 <b>Sheetplay</b></div>
+        <div class="brand">🎹 <b>Sheet Helper</b></div>
         <button class="btn" id="btn-open">Open sheet</button>
         <button class="btn needs-sheet" id="btn-edit" aria-pressed="false">Fix measures</button>
+        <button class="btn" id="btn-tablet" aria-pressed="false" title="Design for the TCL NXTPAPER 14 tablet">NXTPAPER 14</button>
+        <button class="btn" id="btn-full" aria-pressed="false">Full screen</button>
         <span id="file-name"></span>
         <input type="file" id="file-input" accept=".pdf,application/pdf,image/*" multiple hidden>
     </header>
