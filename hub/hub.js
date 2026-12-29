@@ -2,6 +2,15 @@
 // To add an app, add an entry here (ref is relative to index.html).
 const apps = [
   {
+    name: "Sheetplay",
+    ref: "sheetplay/sheetplay.html",
+    text: "Open piano sheet music and follow it in time with a moving cursor",
+    icon: "🎹",
+    color: "#ff6f91",
+    tag: "tool",
+    isNew: true,
+  },
+  {
     name: "Sitpatch",
     ref: "sitpatch/sitpatch.html",
     text: "Sketch an aerial map of your place: drag, resize and name each spot",

@@ -1,0 +1,1232 @@
+// Sheetplay — follow piano sheet music with a cursor that moves in time.
+//
+// 1. Every page is drawn to a canvas (PDF.js for PDFs) and straightened.
+// 2. detectRows() finds the staves, joins them into rows and finds the barlines.
+// 3. buildTimeline() gives every measure its duration (beats × 60 / BPM).
+// 4. The cursor crosses each measure at a steady pace, row by row, page by page.
+//
+// Coordinates of rows and barlines are fractions (0–1) of the page size.
+
+const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+const PAGE_W = 1600; // px every page is rendered and analysed at
+
+const $ = (id) => document.getElementById(id);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+let pages = []; // { canvas, overlay, rows: [{ top, bottom, bars: [x…], m: [{…}] }] }
+let saveKey = "";
+let editing = false;
+let tool = "adjust";
+
+let timeline = []; // measures in playing order: { p, r, i, n, t, dur, beats, spb }
+let total = 0;
+let pos = 0; // seconds into the piece at 100% speed (negative while counting in)
+let playing = false;
+let loadId = 0;
+
+/* ================= Loading ================= */
+
+let pdfReady;
+const loadPdfJs = () => {
+  pdfReady ??= new Promise((ok, fail) => {
+    const s = document.createElement("script");
+    s.src = PDFJS + "pdf.min.js";
+    s.onload = () => {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + "pdf.worker.min.js";
+      ok();
+    };
+    s.onerror = () => {
+      pdfReady = undefined;
+      fail(new Error("Could not load the PDF reader. Check your internet connection."));
+    };
+    document.head.appendChild(s);
+  });
+  return pdfReady;
+};
+
+const newCanvas = (w, h) => {
+  const c = document.createElement("canvas");
+  c.width = Math.round(w);
+  c.height = Math.round(h);
+  const ctx = c.getContext("2d", { willReadFrequently: true });
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, c.width, c.height);
+  return [c, ctx];
+};
+
+const isPdf = (f) => f.type === "application/pdf" || /\.pdf$/i.test(f.name);
+
+async function* readPages(files) {
+  for (const file of files) {
+    if (isPdf(file)) {
+      await loadPdfJs();
+      // isEvalSupported off: a crafted PDF must not be able to run code
+      const pdf = await pdfjsLib.getDocument({
+        data: await file.arrayBuffer(),
+        isEvalSupported: false,
+        cMapUrl: "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/",
+        cMapPacked: true,
+        standardFontDataUrl: "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/standard_fonts/",
+      }).promise;
+      for (let n = 1; n <= pdf.numPages; n++) {
+        const page = await pdf.getPage(n);
+        const viewport = page.getViewport({ scale: PAGE_W / page.getViewport({ scale: 1 }).width });
+        const [canvas, ctx] = newCanvas(viewport.width, viewport.height);
+        await page.render({ canvasContext: ctx, viewport }).promise;
+        yield canvas;
+      }
+      pdf.destroy();
+    } else {
+      let img;
+      try {
+        img = await createImageBitmap(file);
+      } catch {
+        throw new Error(`"${file.name}" can't be opened. Use a PDF, PNG or JPG.`);
+      }
+      const [canvas, ctx] = newCanvas(PAGE_W, (PAGE_W * img.height) / img.width);
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      img.close();
+      yield canvas;
+    }
+  }
+}
+
+const openFiles = async (list) => {
+  const files = [...list].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  if (!files.length) return;
+  pause();
+  const id = ++loadId;
+  const loaded = [];
+  try {
+    for await (const canvas of readPages(files)) {
+      if (id !== loadId) return; // another file was opened meanwhile
+      const straight = flatten(canvas);
+      loaded.push({ canvas: straight, rows: detectRows(straight) });
+      toast(`Reading page ${loaded.length}…`, true);
+      await new Promise((r) => setTimeout(r));
+    }
+  } catch (err) {
+    console.error(err);
+    if (id !== loadId) return;
+    const messages = {
+      PasswordException: "This PDF is password protected.",
+      InvalidPDFException: "This file isn't a valid PDF.",
+    };
+    toast(messages[err.name] || err.message || "This file can't be opened.");
+    return;
+  }
+  if (id !== loadId) return;
+
+  pages = loaded;
+  saveKey = "sheetplay:" + files.map((f) => f.name + "|" + f.size).join(";");
+  const saved = readSaved();
+  if (saved) {
+    $("bpm").value = saved.bpm;
+    $("beats").value = saved.beats;
+    saved.rows.forEach((rows, i) => (pages[i].rows = rows));
+  }
+
+  $("pages").innerHTML = "";
+  pages.forEach((page, p) => {
+    const el = document.createElement("div");
+    el.className = "page";
+    page.overlay = document.createElement("div");
+    page.overlay.className = "overlay";
+    el.append(page.canvas, page.overlay);
+    $("pages").appendChild(el);
+    listenPage(page, p);
+  });
+
+  $("empty").classList.add("hidden");
+  $("player").classList.remove("hidden");
+  document.querySelectorAll(".needs-sheet").forEach((b) => (b.disabled = false));
+  $("file-name").textContent = files.length > 1 ? `${files.length} images` : files[0].name;
+  $("stage").scrollTo(0, 0);
+  pos = 0;
+  setEditing(false);
+
+  const missing = pages.flatMap((pg, i) => (pg.rows.length ? [] : [i + 1]));
+  if (missing.length)
+    toast(`No staves found on page ${missing.join(", ")}. Use "Fix measures" to mark them by hand.`);
+  else toast(`Found ${countMeasures()} measures. Check the tempo and beats, then press play.`);
+  if ($("notes").checked) readNotes();
+};
+
+const countMeasures = () => pages.reduce((n, p) => n + p.rows.reduce((k, r) => k + r.m.length, 0), 0);
+
+const readSaved = () => {
+  try {
+    const s = JSON.parse(localStorage.getItem(saveKey));
+    return s && s.rows.length === pages.length ? s : null;
+  } catch {
+    return null;
+  }
+};
+
+const save = () => {
+  if (!pages.length) return;
+  try {
+    localStorage.setItem(
+      saveKey,
+      JSON.stringify({ bpm: globalBpm(), beats: globalBeats(), rows: pages.map((p) => p.rows) })
+    );
+  } catch {
+    // storage full or blocked: the app still works, it just won't remember
+  }
+};
+
+/* ================= Reading the page ================= */
+
+// Black/white copy of the page. Each pixel is compared with the brightness
+// around it, so photos with shadows work too.
+const binarize = (canvas) => {
+  const { width: W, height: H } = canvas;
+  const px = canvas.getContext("2d").getImageData(0, 0, W, H).data;
+  const gray = new Uint8Array(W * H);
+  const sum = new Float64Array((W + 1) * (H + 1));
+  for (let y = 0; y < H; y++) {
+    let line = 0;
+    for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      gray[i] = 0.3 * px[i * 4] + 0.59 * px[i * 4 + 1] + 0.11 * px[i * 4 + 2];
+      line += gray[i];
+      sum[(y + 1) * (W + 1) + x + 1] = sum[y * (W + 1) + x + 1] + line;
+    }
+  }
+  const R = Math.round(W / 40);
+  const bin = new Uint8Array(W * H);
+  if (canvas.staves) {
+    // flattened photos have even light and contrast already
+    for (let i = 0; i < bin.length; i++) bin[i] = gray[i] < 188 ? 1 : 0;
+    return { bin, gray, W, H };
+  }
+  for (let y = 0; y < H; y++) {
+    const y0 = Math.max(0, y - R);
+    const y1 = Math.min(H, y + R + 1);
+    for (let x = 0; x < W; x++) {
+      const x0 = Math.max(0, x - R);
+      const x1 = Math.min(W, x + R + 1);
+      const mean =
+        (sum[y1 * (W + 1) + x1] - sum[y0 * (W + 1) + x1] - sum[y1 * (W + 1) + x0] + sum[y0 * (W + 1) + x0]) /
+        ((x1 - x0) * (y1 - y0));
+      const g = gray[y * W + x];
+      bin[y * W + x] = g < mean * 0.85 || g < 50 ? 1 : 0;
+    }
+  }
+  return { bin, gray, W, H };
+};
+
+// Staff lines are level when the darkness of the pixel rows is most uneven.
+const straighten = (canvas) => {
+  const { bin, W, H } = binarize(canvas);
+  const pts = [];
+  for (let y = 0; y < H; y++) for (let x = y % 3; x < W; x += 3) if (bin[y * W + x]) pts.push(x - W / 2, y);
+  const score = (deg) => {
+    const t = Math.tan((deg * Math.PI) / 180);
+    const rows = new Uint32Array(H + 400);
+    for (let i = 0; i < pts.length; i += 2) {
+      const y = Math.round(pts[i + 1] - pts[i] * t) + 200;
+      if (y >= 0 && y < rows.length) rows[y]++;
+    }
+    return rows.reduce((s, v) => s + v * v, 0);
+  };
+  let best = 0;
+  let bestScore = score(0) * 1.02; // only turn the page when it clearly helps
+  const attempt = (d) => {
+    const s = score(d);
+    if (s > bestScore) [best, bestScore] = [d, s];
+  };
+  for (let d = -5; d <= 5; d += 0.2) attempt(d);
+  const around = best;
+  for (let d = -0.15; d <= 0.15; d += 0.05) attempt(around + d);
+  if (Math.abs(best) < 0.04) return canvas;
+
+  const [out, ctx] = newCanvas(W, H);
+  ctx.translate(W / 2, H / 2);
+  ctx.rotate((-best * Math.PI) / 180);
+  ctx.drawImage(canvas, -W / 2, -H / 2);
+  return out;
+};
+
+// Flattened photos already know where their staves are: only the exact rows of the
+// lines are looked up.
+const knownStaves = ({ bin, W }, known) => {
+  const staves = [];
+  for (const { top, bottom, left, right } of known) {
+    const ys = [0, 1, 2, 3, 4].map((k) => {
+      const y = top + ((bottom - top) * k) / 4;
+      let sum = 0;
+      let at = 0;
+      for (let d = -3; d <= 3; d++) {
+        let n = 0;
+        for (let x = left; x < right; x++) n += bin[(Math.round(y) + d) * W + x];
+        const w = Math.max(0, n / (right - left) - 0.25);
+        sum += w;
+        at += w * (Math.round(y) + d + 0.5);
+      }
+      return sum > 0.1 ? at / sum : null;
+    });
+    if (ys.filter((y) => y === null).length > 1) continue; // print showing through from the back
+    const full = ys.map((y, k) => y ?? top + ((bottom - top) * k) / 4);
+    staves.push({ ys: full, top: full[0], bottom: full[4], sp: (full[4] - full[0]) / 4, traced: [left, right] });
+  }
+  return staves;
+};
+
+// Anywhere else staves are searched line by line.
+const searchStaves = ({ bin, W, H }) => {
+  // per pixel row: how many dark pixels belong to long horizontal strokes
+  const minRun = W / 25;
+  const strength = new Float64Array(H);
+  for (let y = 0; y < H - 1; y++) {
+    let run = 0;
+    for (let x = 0; x <= W; x++) {
+      if (x < W && (bin[y * W + x] || bin[(y + 1) * W + x])) run++;
+      else {
+        if (run >= minRun) strength[y] += run;
+        run = 0;
+      }
+    }
+  }
+  // Neighbouring strong rows make one line. Rows much weaker than the strongest
+  // one nearby are beams touching the line, not part of it.
+  const lines = [];
+  const reach = Math.round(W / 200);
+  const strong = (y) => {
+    if (strength[y] < W * 0.25) return false;
+    for (let d = -reach; d <= reach; d++) if (strength[y + d] * 0.8 > strength[y]) return false;
+    return true;
+  };
+  for (let y = 0; y < H; y++) {
+    if (!strong(y)) continue;
+    let mass = 0;
+    let at = 0;
+    let peak = 0;
+    const from = y;
+    for (; y < H && strong(y); y++) {
+      mass += strength[y];
+      peak = Math.max(peak, strength[y]);
+      at += strength[y] * (y + 0.5);
+    }
+    if (y - from < W / 100) lines.push({ y: at / mass, peak });
+  }
+  // five evenly spaced lines make a staff
+  const near = (y, tol) => lines.find((l) => Math.abs(l.y - y) <= tol);
+  let staves = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (staves.length && lines[i].y <= staves.at(-1).bottom + 1) continue;
+    for (let j = i + 1; j < lines.length; j++) {
+      const s = lines[j].y - lines[i].y;
+      if (s < 4.5) continue;
+      if (s > W / 30) break;
+      const five = [0, 1, 2, 3, 4].map((k) => near(lines[i].y + k * s, Math.max(1.5, s * 0.22)));
+      if (five.includes(undefined) || new Set(five).size < 5) continue;
+      // a beam at the right distance can pass for a line, but it is shorter
+      const peaks = five.map((l) => l.peak);
+      if (Math.min(...peaks) < Math.max(...peaks) * 0.7) continue;
+      const ys = five.map((l) => l.y);
+      staves.push({ ys, top: ys[0], bottom: ys[4], sp: (ys[4] - ys[0]) / 4 });
+      break;
+    }
+  }
+  const sizes = staves.map((s) => s.sp).sort((a, b) => a - b);
+  const typical = sizes[sizes.length >> 1];
+  staves = staves.filter((s) => s.sp > typical * 0.6 && s.sp < typical * 1.6);
+
+  return staves;
+};
+
+const findStaves = (img, known) => {
+  const { bin, W } = img;
+  const staves = known ? knownStaves(img, known) : searchStaves(img);
+
+  // left and right end of each staff
+  for (const st of staves) {
+    const on = new Uint8Array(W);
+    for (let x = 0; x < W; x++) {
+      let n = 0;
+      for (const y of st.ys)
+        for (let d = -2; d <= 2; d++)
+          if (bin[(Math.floor(y) + d) * W + x]) {
+            n++;
+            break;
+          }
+      on[x] = n >= 4 ? 1 : 0;
+    }
+    const win = Math.round(st.sp * 3);
+    // the longest stretch with lines, so marks beside the staff don't count
+    let c = 0;
+    let from = -1;
+    st.left = -1;
+    st.right = -1;
+    for (let x = 0; x < W; x++) {
+      c += on[x] - (x >= win ? on[x - win] : 0);
+      if (x < win || c < win * 0.85) {
+        from = -1;
+        continue;
+      }
+      if (from < 0) from = x - win + 1;
+      if (st.left < 0 || x - from > st.right - st.left) [st.left, st.right] = [from, x];
+    }
+    if (st.traced && st.right - st.left < (st.traced[1] - st.traced[0]) * 0.7) [st.left, st.right] = st.traced;
+    if (st.left < 0) [st.left, st.right] = [0, W - 1];
+    while (st.left < st.right && !on[st.left]) st.left++;
+    while (st.right > st.left && !on[st.right]) st.right--;
+  }
+  return staves;
+};
+
+const detectRows = (canvas) => {
+  const img = binarize(canvas);
+  const { bin, W, H } = img;
+  const staves = findStaves(img, canvas.staves);
+  if (!staves.length) return [];
+
+  // is column x (±1 px) dark all the way from y0 to y1?
+  // photos are blurry: allow small gaps there
+  const solid = (x, y0, y1, need = canvas.staves ? 0.88 : 0.96) => {
+    let dark = 0;
+    const a = Math.round(y0);
+    const b = Math.round(y1);
+    for (let y = a; y <= b; y++) if (bin[y * W + x - 1] || bin[y * W + x] || bin[y * W + x + 1]) dark++;
+    return dark >= (b - a + 1) * need;
+  };
+
+  // staves joined by a line at their left end are played together
+  const joined = (a, b) => {
+    if (b.top - a.bottom > a.sp * 25) return false;
+    const x0 = Math.max(1, Math.min(a.left, b.left) - 4);
+    const x1 = Math.max(a.left, b.left) + 5;
+    for (let x = x0; x <= x1; x++) if (solid(x, a.bottom, b.top)) return true;
+    return false;
+  };
+  const groups = [];
+  staves.forEach((st, i) => {
+    if (i && joined(staves[i - 1], st)) groups.at(-1).push(st);
+    else groups.push([st]);
+  });
+
+  const found = groups.map((group) => {
+    const sp = group[0].sp;
+    const first = group[0];
+    const last = group.at(-1);
+    const left = Math.min(...group.map((s) => s.left));
+    const right = Math.max(...group.map((s) => s.right));
+
+    // barlines through the whole row; stems never cross between the staves
+    const scan = (test) => {
+      const found = [];
+      for (let x = Math.max(1, left + Math.round(sp)); x <= Math.min(W - 2, right + 2); x++) {
+        if (!test(x)) continue;
+        // double and repeat barlines count as one
+        if (found.length && x - found.at(-1).b < sp * 1.8) found.at(-1).b = x;
+        else found.push({ a: x, b: x });
+      }
+      return found.map((f) => ({ x: (f.a + f.b) / 2, wide: f.b - f.a > sp * 0.5 }));
+    };
+    // on its own staff a barline ends exactly at the outer lines, a stem doesn't
+    // and has no notehead or beam beside it
+    const bare = (x, s) => {
+      for (let y = s.top - sp; y <= s.bottom + sp; y += sp / 4)
+        for (const side of [-1, 1]) {
+          let n = 0;
+          let all = 0;
+          for (let v = Math.round(y - sp * 0.25); v <= y + sp * 0.25; v++) {
+            if (s.ys.some((l) => Math.abs(l - 0.5 - v) < (canvas.staves ? sp * 0.3 : 2))) continue; // blurry lines are thicker
+            for (let d = Math.round(sp * 0.35); d <= sp * 0.8; d++) {
+              n += bin[v * W + x + side * d] || 0;
+              all++;
+            }
+          }
+          if (all && n / all > 0.7) return false;
+        }
+      return true;
+    };
+    const alone = (x) =>
+      group.every(
+        (s) =>
+          solid(x, s.top, s.bottom) &&
+          bare(x, s) &&
+          !solid(x, s.top - sp * 0.9, s.top - sp * 0.4, 0.8) &&
+          !solid(x, s.bottom + sp * 0.4, s.bottom + sp * 0.9, 0.8)
+      );
+    let bars = group.length > 1 ? scan((x) => solid(x, first.top, last.bottom)) : [];
+    if (bars.filter((b) => b.x < right - sp * 3).length === 0) {
+      const separate = scan(alone);
+      if (separate.length > bars.length) bars = separate;
+    }
+
+    // the music starts after the clef and key signature
+    const lineRow = new Set(group.flatMap((s) => s.ys.flatMap((y) => [-2, -1, 0, 1, 2].map((d) => Math.floor(y) + d))));
+    const inked = (x) => {
+      let n = 0;
+      for (const s of group)
+        for (let y = Math.round(s.top - sp); y <= s.bottom + sp; y++) if (!lineRow.has(y) && bin[y * W + x]) n++;
+      return n > 1;
+    };
+    const limit = Math.min(left + sp * 14, left + ((bars[0]?.x ?? right) - left) * 0.5);
+    const afterGap = (size) => {
+      let x = left + Math.round(sp * 3);
+      for (let gap = 0; x < limit && gap < sp * size; x++) gap = inked(x) ? 0 : gap + 1;
+      return Math.min(x, limit);
+    };
+    // the short gap may stop before the key signature, the long one inside the music
+    return { group, sp, left, right, bars, near: afterGap(0.8), far: afterGap(1.25) };
+  });
+
+  // rows of a page share clef and key, so the shortest long gap is the safe one
+  const header = Math.min(...found.map((f) => f.far - f.left));
+  const usual = found.map((f) => f.near - f.left).sort((a, b) => a - b)[found.length >> 1];
+
+  return found.map(({ group, sp, left, right, bars, near, far }, g) => {
+    const first = group[0];
+    const last = group.at(-1);
+    let start = Math.max(near, Math.min(far, left + header));
+    // a slur can hide the gap before the first note; only the first row has a time signature
+    if (g && start - left > usual + sp * 1.5) start = left + usual;
+    // a repeat sign right after the clef opens the row, it doesn't end a measure;
+    // a thin bar even closer is a blurry time signature
+    if (bars.length && bars[0].x - left < sp * (bars[0].wide ? 12 : 8.5)) start = bars[0].x;
+    bars = bars.map((b) => b.x).filter((x) => x > start + sp * 2);
+    // what follows the last barline is a measure, unless it's just a new key signature
+    if (!bars.length || right - bars.at(-1) > sp * (canvas.staves ? 5 : 8)) bars.push(right);
+    bars.unshift(start);
+
+    // leave room for ledger lines without touching the rows around
+    const above = groups[g - 1]?.at(-1).bottom ?? 0;
+    const below = groups[g + 1]?.[0].top ?? H;
+    return {
+      top: Math.max(first.top - sp * 3, (above + first.top) / 2, 0) / H,
+      bottom: Math.min(last.bottom + sp * 3, (below + last.bottom) / 2, H) / H,
+      bars: bars.map((x) => x / W),
+      m: bars.slice(1).map(() => ({})),
+    };
+  });
+};
+
+/* ================= Timing ================= */
+
+const num = (id, min, max, fallback) => {
+  const v = parseFloat($(id).value);
+  return v > 0 ? clamp(v, min, max) : fallback;
+};
+const globalBpm = () => num("bpm", 20, 400, 120);
+const globalBeats = () => num("beats", 0.5, 32, 4);
+
+const buildTimeline = () => {
+  // written order first: tempo and beat changes carry on to the next measures
+  let bpm = globalBpm();
+  let beats = globalBeats();
+  const written = [];
+  pages.forEach((page, p) =>
+    page.rows.forEach((row, r) =>
+      row.m.forEach((m, i) => {
+        if (m.bpm) bpm = m.bpm;
+        if (m.beats && !m.only) beats = m.beats;
+        const own = m.beats || beats;
+        written.push({ p, r, i, n: written.length + 1, beats: own, spb: 60 / bpm, dur: (own * 60) / bpm, m });
+      })
+    )
+  );
+  if (notesOn()) {
+    pages.forEach((pg) => (pg.music = readMusic(pg.rows, pg.symbols, pg.canvas.width, pg.canvas.height)));
+    fitMeasures(pages.flatMap((pg) => pg.music.flat()));
+    for (const w of written) w.music = pages[w.p].music[w.r][w.i];
+  }
+  // playing order: each repeat is taken once
+  timeline = [];
+  total = 0;
+  let from = 0;
+  const taken = new Set();
+  for (let k = 0; k < written.length; k++) {
+    const w = written[k];
+    if (w.m.rs) from = k;
+    if (w.m.v1) {
+      // second time through: skip the first ending
+      const end = written.findIndex((e, j) => j >= k && e.m.re);
+      if (taken.has(end)) {
+        k = end;
+        from = end + 1;
+        continue;
+      }
+    }
+    timeline.push({ ...w, t: total });
+    total += w.dur;
+    if (w.m.re && !taken.has(k)) {
+      taken.add(k);
+      k = from - 1;
+    } else if (w.m.re) from = k + 1;
+  }
+  buildSounds();
+  $("seek").max = total || 1;
+  pos = clamp(pos, 0, total);
+};
+
+const entryAt = (t) => {
+  let lo = 0;
+  let hi = timeline.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (timeline[mid].t <= t + 1e-6) lo = mid;
+    else hi = mid - 1;
+  }
+  return timeline[lo];
+};
+
+/* ================= Playing ================= */
+
+let anchorPos = 0;
+let anchorTime = 0;
+let audio;
+let clicks = [];
+let nextClick = 0;
+let clickTimer;
+let wakeLock;
+
+const speed = () => parseFloat($("speed").value);
+const now = () => anchorPos + ((performance.now() - anchorTime) / 1000) * speed();
+
+const anchor = () => {
+  anchorPos = pos;
+  anchorTime = performance.now();
+};
+
+const buildClicks = (countFrom, spb, count) => {
+  clicks = [];
+  for (let b = count; b > 0; b--) clicks.push({ t: countFrom - b * spb, strong: b === count, countIn: true });
+  for (const e of timeline)
+    for (let b = 0; b < e.beats - 1e-6; b++) clicks.push({ t: e.t + b * e.spb, strong: b === 0 });
+  nextClick = clicks.findIndex((c) => c.t >= pos - 0.02);
+  if (nextClick < 0) nextClick = clicks.length;
+};
+
+/* ---- notes ---- */
+
+let sounds = []; // { t, dur, midi } in playing order
+let nextSound = 0;
+let piano; // everything that is sounding goes through here
+
+const notesOn = () => $("notes").checked && pages.length > 0 && pages.every((p) => p.symbols);
+
+const readNotes = async () => {
+  const id = loadId;
+  const todo = pages.filter((p) => !p.symbols);
+  if (todo.length) {
+    pause();
+    for (const page of todo) {
+      toast(`Reading the notes of page ${pages.indexOf(page) + 1} of ${pages.length}…`, true);
+      await new Promise((r) => setTimeout(r, 30)); // let the message show
+      if (id !== loadId) return;
+      page.symbols = readSymbols(page.canvas);
+    }
+  }
+  refresh();
+  if (playing) restartSounds();
+  if (todo.length)
+    toast(
+      sounds.length
+        ? "Notes ready. They are read from the picture, so a few may be wrong."
+        : "No notes could be read on this sheet."
+    );
+};
+
+const buildSounds = () => {
+  sounds = [];
+  if (!notesOn()) return;
+  const held = new Map(); // note as written → its latest sound, for ties
+  for (const e of timeline)
+    for (const n of e.music?.notes ?? []) {
+      const t = e.t + n.at * e.dur;
+      const dur = n.dur * e.dur;
+      const from = n.tied && held.get(n.tied);
+      if (from && t > from.t && t - from.t - from.dur < 0.5) {
+        from.dur = t + dur - from.t;
+        held.set(n, from);
+      } else {
+        const s = { t, dur, midi: n.midi };
+        sounds.push(s);
+        held.set(n, s);
+      }
+    }
+  sounds.sort((a, b) => a.t - b.t);
+};
+
+const silence = () => {
+  if (!piano) return;
+  piano.gain.setTargetAtTime(0, audio.currentTime, 0.02);
+  setTimeout((p) => p.disconnect(), 200, piano);
+  piano = null;
+};
+
+const restartSounds = () => {
+  silence();
+  const from = Math.max(pos, songStart) - 0.02;
+  nextSound = sounds.findIndex((s) => s.t >= from);
+  if (nextSound < 0) nextSound = sounds.length;
+};
+
+let limiter;
+let pianoWave;
+const playNote = (midi, at, dur) => {
+  if (!limiter) {
+    limiter = audio.createDynamicsCompressor();
+    limiter.connect(audio.destination);
+    const parts = [0, 1, 0.45, 0.22, 0.14, 0.08, 0.05, 0.02, 0.02];
+    pianoWave = audio.createPeriodicWave(new Float32Array(parts.length), Float32Array.from(parts));
+  }
+  if (!piano) {
+    piano = audio.createGain();
+    piano.connect(limiter);
+  }
+  const freq = 440 * 2 ** ((midi - 69) / 12);
+  const osc = audio.createOscillator();
+  const tone = audio.createBiquadFilter();
+  const gain = audio.createGain();
+  osc.setPeriodicWave(pianoWave);
+  osc.frequency.value = freq;
+  // a struck string: bright and loud at first, then darker and fading; low notes ring longer
+  const ring = clamp(3 * 2 ** ((60 - midi) / 24), 0.6, 6);
+  const end = at + Math.max(dur, 0.08);
+  tone.type = "lowpass";
+  tone.frequency.setValueAtTime(Math.min(freq * 8, 12000), at);
+  tone.frequency.exponentialRampToValueAtTime(Math.min(freq * 2.5, 8000), at + 0.4);
+  gain.gain.setValueAtTime(0, at);
+  gain.gain.linearRampToValueAtTime(0.22, at + 0.005);
+  gain.gain.setTargetAtTime(0, at + 0.005, ring / 3);
+  gain.gain.setTargetAtTime(0, end, 0.06);
+  osc.connect(tone).connect(gain).connect(piano);
+  osc.start(at);
+  osc.stop(end + 0.5);
+};
+
+const scheduleSounds = () => {
+  const t = now();
+  while (nextSound < sounds.length && (sounds[nextSound].t - t) / speed() < 0.15) {
+    const s = sounds[nextSound++];
+    const delay = (s.t - t) / speed();
+    if (delay > -0.05) playNote(s.midi, audio.currentTime + Math.max(0, delay), s.dur / speed());
+  }
+};
+
+// clicks are handed to the audio clock slightly early so they are never late
+const scheduleClicks = () => {
+  const t = now();
+  while (nextClick < clicks.length && (clicks[nextClick].t - t) / speed() < 0.15) {
+    const c = clicks[nextClick++];
+    const delay = (c.t - t) / speed();
+    if (delay < -0.05 || !(c.countIn || $("metro").checked)) continue;
+    const at = audio.currentTime + Math.max(0, delay);
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.frequency.value = c.strong ? 1500 : 1000;
+    gain.gain.setValueAtTime(c.strong ? 0.35 : 0.2, at);
+    gain.gain.exponentialRampToValueAtTime(0.001, at + 0.05);
+    osc.connect(gain).connect(audio.destination);
+    osc.start(at);
+    osc.stop(at + 0.06);
+  }
+};
+
+let songStart = 0; // where the music begins once the count-in is over
+
+const play = () => {
+  if (playing || !timeline.length) return;
+  if (editing) setEditing(false);
+  closePop();
+  $("toast").classList.add("hidden");
+  if (pos >= total - 0.01) pos = 0;
+  audio ??= new AudioContext();
+  audio.resume();
+  songStart = pos;
+  const e = entryAt(pos);
+  const count = $("countin").checked ? Math.max(1, Math.round(e.beats)) : 0;
+  pos -= count * e.spb;
+  buildClicks(songStart, e.spb, count);
+  // skip music clicks that would fall inside the count-in
+  clicks = clicks.filter((c) => c.countIn || c.t >= songStart - 0.02);
+  nextClick = 0;
+  anchor();
+  playing = true;
+  restartSounds();
+  const schedule = () => {
+    scheduleClicks();
+    scheduleSounds();
+  };
+  clickTimer = setInterval(schedule, 25);
+  schedule();
+  shownRow = "";
+  navigator.wakeLock?.request("screen").then(
+    (l) => (playing ? (wakeLock = l) : l.release()),
+    () => {}
+  );
+  $("btn-play").textContent = "⏸";
+  $("btn-play").setAttribute("aria-label", "Pause");
+  requestAnimationFrame(frame);
+};
+
+const pause = () => {
+  if (!playing) return;
+  playing = false;
+  clearInterval(clickTimer);
+  silence();
+  wakeLock?.release();
+  wakeLock = null;
+  pos = clamp(pos, songStart, total);
+  $("btn-play").textContent = "▶";
+  $("btn-play").setAttribute("aria-label", "Play");
+  $("count").classList.add("hidden");
+  showPosition();
+};
+
+const frame = () => {
+  if (!playing) return;
+  pos = now();
+  if (pos >= total) {
+    pos = total;
+    pause();
+    return;
+  }
+  showPosition();
+  requestAnimationFrame(frame);
+};
+
+const seek = (t) => {
+  pos = clamp(t, 0, total);
+  if (playing) {
+    songStart = pos;
+    anchor();
+    buildClicks(0, 0, 0);
+    restartSounds();
+  }
+  shownRow = "";
+  showPosition();
+};
+
+/* ================= Showing ================= */
+
+const cursor = document.createElement("div");
+cursor.id = "cursor";
+let shownRow = "";
+let shownMeasure = null;
+
+const clock = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+
+// steady from barline to barline or, once the notes are read, from note to note
+const cursorAt = (e, row, part) => {
+  let a = { x: row.bars[e.i], at: 0 };
+  let b = { x: row.bars[e.i + 1], at: 1 };
+  if (notesOn() && e.music)
+    for (const c of e.music.columns)
+      if (c.at <= part) a = c;
+      else {
+        b = c;
+        break;
+      }
+  return a.x + (b.x - a.x) * (b.at > a.at ? (part - a.at) / (b.at - a.at) : 0);
+};
+
+const showPosition = () => {
+  const counting = playing && pos < songStart;
+  const t = Math.max(counting ? songStart : pos, 0);
+  $("time").textContent = `${clock(t / speed())} / ${clock(total / speed())}`;
+  $("seek").value = t;
+  $("count").classList.toggle("hidden", !counting);
+
+  const e = entryAt(t);
+  if (!e || editing) {
+    cursor.remove();
+    if (!e) $("place").textContent = "No measures yet";
+    return;
+  }
+  if (counting) {
+    const count = Math.max(1, Math.round(e.beats));
+    $("count").textContent = clamp(count - Math.ceil((songStart - pos) / e.spb - 1e-6) + 1, 1, count);
+  }
+  $("place").textContent = `Measure ${e.n} of ${countMeasures()} · page ${e.p + 1} of ${pages.length}`;
+
+  const row = pages[e.p].rows[e.r];
+  const x = cursorAt(e, row, clamp((t - e.t) / e.dur, 0, 1));
+  const overlay = pages[e.p].overlay;
+  if (cursor.parentNode !== overlay) overlay.appendChild(cursor);
+  cursor.style.left = x * 100 + "%";
+  cursor.style.top = row.top * 100 + "%";
+  cursor.style.height = (row.bottom - row.top) * 100 + "%";
+
+  const el = overlay.querySelector(`[data-m="${e.r}-${e.i}"]`);
+  if (el !== shownMeasure) {
+    shownMeasure?.classList.remove("current");
+    el?.classList.add("current");
+    shownMeasure = el;
+  }
+
+  // keep the row being played near the top, so the next one is visible
+  const key = e.p + "-" + e.r;
+  if (playing && key !== shownRow) {
+    shownRow = key;
+    const stage = $("stage");
+    const box = overlay.getBoundingClientRect();
+    const y = stage.scrollTop + box.top - stage.getBoundingClientRect().top + row.top * box.height;
+    const px = stage.scrollLeft + box.left + row.bars[0] * box.width - stage.clientWidth * 0.2;
+    stage.scrollTo({ top: y - stage.clientHeight * 0.08, left: px, behavior: "smooth" });
+  }
+};
+
+const div = (cls, css, parent) => {
+  const d = document.createElement("div");
+  d.className = cls;
+  for (const k in css) d.style[k] = typeof css[k] === "number" ? css[k] * 100 + "%" : css[k];
+  parent.appendChild(d);
+  return d;
+};
+
+const drawPage = (p) => {
+  const { overlay, rows } = pages[p];
+  overlay.innerHTML = "";
+  overlay.className = "overlay tool-" + (editing ? tool : "none");
+  const numbers = new Map(timeline.map((e) => [`${e.p}-${e.r}-${e.i}`, e.n]));
+  rows.forEach((row, r) => {
+    const height = row.bottom - row.top;
+    row.m.forEach((m, i) => {
+      const box = { left: row.bars[i], top: row.top, width: row.bars[i + 1] - row.bars[i], height };
+      const el = div("measure", box, overlay);
+      el.dataset.m = r + "-" + i;
+      if (!editing) return;
+      const notes = [numbers.get(`${p}-${r}-${i}`)];
+      if (m.rs) notes.push("|:");
+      if (m.beats) notes.push(m.beats + " beats" + (m.only ? "" : " →"));
+      if (m.bpm) notes.push("♩=" + m.bpm);
+      if (m.v1) notes.push("1st ending");
+      if (m.re) notes.push(":|");
+      div("badge", {}, el).textContent = notes.join(" ");
+    });
+    if (!editing) return;
+    for (const side of ["top", "bottom"]) {
+      const el = div("edge", { left: row.bars[0], top: row[side], width: row.bars.at(-1) - row.bars[0] }, overlay);
+      el.dataset.edge = r + "-" + side;
+    }
+    row.bars.forEach((x, i) => {
+      div("barline", { left: x, top: row.top, height }, overlay).dataset.bar = r + "-" + i;
+    });
+  });
+};
+
+const refresh = () => {
+  buildTimeline();
+  shownMeasure = null;
+  pages.forEach((_, p) => drawPage(p));
+  showPosition();
+};
+
+const changed = () => {
+  refresh();
+  save();
+};
+
+/* ================= Fixing measures ================= */
+
+const HINTS = {
+  adjust: "Drag barlines and row edges. Tap a measure or barline for its options.",
+  bar: "Tap inside a row where a barline is missing.",
+  row: "Drag a box around a row of music.",
+};
+
+const setTool = (name) => {
+  tool = name;
+  closePop();
+  document.querySelectorAll(".tool").forEach((b) => b.classList.toggle("active", b.dataset.tool === name));
+  $("edit-hint").textContent = HINTS[name];
+  refresh();
+};
+
+const setEditing = (on) => {
+  if (on) pause();
+  editing = on;
+  document.body.classList.toggle("editing", on);
+  $("editbar").classList.toggle("hidden", !on);
+  $("btn-edit").classList.toggle("active", on);
+  $("btn-edit").textContent = on ? "Done" : "Fix measures";
+  $("btn-edit").setAttribute("aria-pressed", on);
+  setTool("adjust");
+};
+
+const splitMeasure = (row, i, x) => {
+  const m = row.m[i];
+  const right = {};
+  if (m.re) {
+    right.re = true;
+    delete m.re;
+  }
+  row.bars.splice(i + 1, 0, x);
+  row.m.splice(i + 1, 0, right);
+};
+
+const removeBar = (p, r, i) => {
+  const row = pages[p].rows[r];
+  if (row.m.length === 1) pages[p].rows.splice(r, 1);
+  else {
+    row.bars.splice(i, 1);
+    if (i === 0) row.m.shift();
+    else if (i === row.m.length) row.m.pop();
+    else {
+      const [gone] = row.m.splice(i, 1);
+      if (gone.re) row.m[i - 1].re = true;
+    }
+  }
+  changed();
+};
+
+const listenPage = (page, p) => {
+  const ov = page.overlay;
+  let drag = null;
+  const at = (e) => {
+    const b = ov.getBoundingClientRect();
+    return { x: clamp((e.clientX - b.left) / b.width, 0, 1), y: clamp((e.clientY - b.top) / b.height, 0, 1) };
+  };
+
+  ov.addEventListener("pointerdown", (e) => {
+    if (!editing || e.button) return;
+    closePop();
+    const start = at(e);
+    const { bar, edge } = e.target.dataset;
+    if (tool === "row") drag = { start, box: div("draft", {}, ov) };
+    else if (bar) drag = { bar: bar.split("-").map(Number), el: e.target };
+    else if (edge) drag = { edge: edge.split("-"), el: e.target };
+    else return;
+    drag.cx = e.clientX;
+    drag.cy = e.clientY;
+    ov.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+
+  ov.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.cx, e.clientY - drag.cy) < 4) return;
+    drag.moved = true;
+    const q = at(e);
+    if (drag.box) {
+      drag.rect = {
+        left: Math.min(q.x, drag.start.x),
+        top: Math.min(q.y, drag.start.y),
+        width: Math.abs(q.x - drag.start.x),
+        height: Math.abs(q.y - drag.start.y),
+      };
+      for (const k in drag.rect) drag.box.style[k] = drag.rect[k] * 100 + "%";
+    } else if (drag.bar) {
+      const [r, i] = drag.bar;
+      const bars = page.rows[r].bars;
+      bars[i] = clamp(q.x, (bars[i - 1] ?? -0.005) + 0.005, (bars[i + 1] ?? 1.005) - 0.005);
+      drag.el.style.left = bars[i] * 100 + "%";
+    } else {
+      const [r, side] = drag.edge;
+      const row = page.rows[r];
+      row[side] = side === "top" ? Math.min(q.y, row.bottom - 0.01) : Math.max(q.y, row.top + 0.01);
+      drag.el.style.top = row[side] * 100 + "%";
+    }
+  });
+
+  const finish = (e) => {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    if (d.box) {
+      d.box.remove();
+      const b = d.rect;
+      if (!b || b.width < 0.05 || b.height < 0.01) return;
+      page.rows.push({ top: b.top, bottom: b.top + b.height, bars: [b.left, b.left + b.width], m: [{}] });
+      page.rows.sort((a, c) => a.top - c.top);
+      changed();
+      const r = page.rows.findIndex((row) => row.top === b.top);
+      setTool("adjust");
+      measureMenu(p, r, 0, e.clientX, e.clientY);
+    } else if (d.moved) changed();
+    else if (d.bar) barMenu(p, ...d.bar, e.clientX, e.clientY);
+  };
+  ov.addEventListener("pointerup", finish);
+  ov.addEventListener("pointercancel", finish);
+
+  ov.addEventListener("click", (e) => {
+    const id = e.target.dataset.m;
+    if (!id) return;
+    const [r, i] = id.split("-").map(Number);
+    if (!editing) {
+      const entry = timeline.find((t) => t.p === p && t.r === r && t.i === i);
+      if (entry) seek(entry.t);
+    } else if (tool === "bar") {
+      const row = page.rows[r];
+      const { x } = at(e);
+      if (x - row.bars[i] < 0.005 || row.bars[i + 1] - x < 0.005) return;
+      splitMeasure(row, i, x);
+      changed();
+    } else if (tool === "adjust") measureMenu(p, r, i, e.clientX, e.clientY);
+  });
+};
+
+const pop = $("pop");
+const closePop = () => pop.classList.add("hidden");
+
+const openPop = (html, x, y) => {
+  pop.innerHTML = html;
+  pop.classList.remove("hidden");
+  pop.style.left = clamp(x, 8, Math.max(8, innerWidth - pop.offsetWidth - 8)) + "px";
+  pop.style.top = clamp(y + 10, 8, Math.max(8, innerHeight - pop.offsetHeight - 8)) + "px";
+};
+
+const barMenu = (p, r, i, x, y) => {
+  openPop(`<b>Barline</b><button class="btn" id="p-del">Delete barline</button>`, x, y);
+  $("p-del").onclick = () => {
+    closePop();
+    removeBar(p, r, i);
+  };
+};
+
+const measureMenu = (p, r, i, x, y) => {
+  const row = pages[p].rows[r];
+  const m = row.m[i];
+  const entry = timeline.find((t) => t.p === p && t.r === r && t.i === i);
+  openPop(
+    `<b>Measure ${entry.n}</b>
+    <label>Beats <input type="number" id="p-beats" min="0.5" max="32" step="0.5" value="${m.beats || ""}" placeholder="${entry.beats}"></label>
+    <label>Only this measure <input type="checkbox" id="p-only" ${m.only || !m.beats ? "checked" : ""}></label>
+    <label>Tempo from here <input type="number" id="p-bpm" min="20" max="400" value="${m.bpm || ""}" placeholder="${Math.round(60 / entry.spb)}"></label>
+    <label>Repeat starts here |: <input type="checkbox" id="p-rs" ${m.rs ? "checked" : ""}></label>
+    <label>Repeat ends here :| <input type="checkbox" id="p-re" ${m.re ? "checked" : ""}></label>
+    <label>First ending starts here <input type="checkbox" id="p-v1" ${m.v1 ? "checked" : ""}></label>
+    <label>Split into equal measures <input type="number" id="p-split" min="1" max="20" value="1"></label>
+    <button class="btn primary" id="p-ok">Apply</button>
+    <button class="btn" id="p-del">Delete whole row</button>`,
+    x,
+    y
+  );
+  $("p-ok").onclick = () => {
+    const beats = parseFloat($("p-beats").value);
+    const bpm = parseFloat($("p-bpm").value);
+    const next = {};
+    if (beats > 0) {
+      next.beats = clamp(beats, 0.5, 32);
+      if ($("p-only").checked) next.only = true;
+    }
+    if (bpm > 0) next.bpm = clamp(bpm, 20, 400);
+    if ($("p-rs").checked) next.rs = true;
+    if ($("p-re").checked) next.re = true;
+    if ($("p-v1").checked) next.v1 = true;
+    row.m[i] = next;
+    const parts = clamp(Math.round($("p-split").value) || 1, 1, 20);
+    const from = row.bars[i];
+    const width = row.bars[i + 1] - from;
+    for (let k = 1; k < parts; k++) splitMeasure(row, i + k - 1, from + (width * k) / parts);
+    closePop();
+    changed();
+  };
+  $("p-del").onclick = () => {
+    pages[p].rows.splice(r, 1);
+    closePop();
+    changed();
+  };
+};
+
+/* ================= Controls ================= */
+
+let toastTimer;
+function toast(text, stay) {
+  $("toast").textContent = text;
+  $("toast").classList.remove("hidden");
+  clearTimeout(toastTimer);
+  if (!stay) toastTimer = setTimeout(() => $("toast").classList.add("hidden"), 6000);
+}
+
+const choose = () => $("file-input").click();
+$("btn-open").onclick = choose;
+$("btn-open-big").onclick = choose;
+$("file-input").onchange = (e) => {
+  openFiles(e.target.files);
+  e.target.value = "";
+};
+
+$("btn-edit").disabled = true;
+$("btn-edit").onclick = () => setEditing(!editing);
+document.querySelectorAll(".tool").forEach((b) => (b.onclick = () => setTool(b.dataset.tool)));
+$("btn-detect").onclick = () => {
+  if (!confirm("Detect the measures again? Your corrections on this sheet will be lost.")) return;
+  pages.forEach((pg) => (pg.rows = detectRows(pg.canvas)));
+  closePop();
+  changed();
+};
+
+$("btn-play").onclick = () => (playing ? pause() : play());
+$("btn-start").onclick = () => {
+  seek(0);
+  $("stage").scrollTo({ top: 0, behavior: "smooth" });
+};
+$("seek").oninput = (e) => seek(parseFloat(e.target.value));
+
+// a new tempo keeps the place in the music, not the second
+const retime = () => {
+  if (!pages.length) return;
+  pause();
+  const k = timeline.indexOf(entryAt(pos));
+  const part = k >= 0 ? (pos - timeline[k].t) / timeline[k].dur : 0;
+  buildTimeline();
+  if (k >= 0) pos = timeline[k].t + part * timeline[k].dur;
+  changed();
+};
+for (const id of ["bpm", "beats"])
+  $(id).onchange = () => {
+    $(id).value = id === "bpm" ? globalBpm() : globalBeats();
+    retime();
+  };
+
+let lastSpeed = speed();
+$("speed").onchange = () => {
+  const s = speed();
+  if (playing) {
+    // where the old speed had brought us
+    pos = anchorPos + ((performance.now() - anchorTime) / 1000) * lastSpeed;
+    anchor();
+  }
+  lastSpeed = s;
+  showPosition();
+};
+$("notes").onchange = (e) => {
+  if (!pages.length) return;
+  if (e.target.checked) readNotes();
+  else {
+    refresh();
+    silence();
+  }
+};
+$("zoom").oninput = (e) => $("pages").style.setProperty("--zoom", e.target.value / 100);
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closePop();
+  if (!pages.length || e.target.matches("input:not([type=range]):not([type=checkbox]), select")) return;
+  if (e.key === " ") {
+    e.preventDefault();
+    if (!e.repeat) playing ? pause() : play();
+  } else if (e.key === "Home") {
+    e.preventDefault();
+    $("btn-start").click();
+  } else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !editing && timeline.length) {
+    e.preventDefault();
+    const k = timeline.indexOf(entryAt(Math.max(pos, 0))) + (e.key === "ArrowRight" ? 1 : -1);
+    seek(timeline[clamp(k, 0, timeline.length - 1)].t);
+  }
+});
+// a focused button would also react to the space bar on release
+document.addEventListener("keyup", (e) => {
+  if (e.key === " " && pages.length && e.target.matches("button") && !pop.contains(e.target)) e.preventDefault();
+});
+
+const stage = $("stage");
+document.addEventListener("dragover", (e) => {
+  e.preventDefault();
+  stage.classList.add("drop");
+});
+document.addEventListener("dragleave", (e) => {
+  if (!e.relatedTarget) stage.classList.remove("drop");
+});
+document.addEventListener("drop", (e) => {
+  e.preventDefault();
+  stage.classList.remove("drop");
+  openFiles(e.dataTransfer.files);
+});
