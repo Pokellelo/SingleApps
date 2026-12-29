@@ -67,76 +67,179 @@ const newCanvas = (w, h) => {
 
 const isPdf = (f) => f.type === "application/pdf" || /\.pdf$/i.test(f.name);
 
-async function* readPages(files) {
-  for (const file of files) {
-    if (isPdf(file)) {
-      await loadPdfJs();
-      // isEvalSupported off: a crafted PDF must not be able to run code
-      const pdf = await pdfjsLib.getDocument({
-        data: await file.arrayBuffer(),
-        isEvalSupported: false,
-        cMapUrl: "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/",
-        cMapPacked: true,
-        standardFontDataUrl: "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/standard_fonts/",
-      }).promise;
-      for (let n = 1; n <= pdf.numPages; n++) {
-        const page = await pdf.getPage(n);
-        const viewport = page.getViewport({ scale: PAGE_W / page.getViewport({ scale: 1 }).width });
-        const [canvas, ctx] = newCanvas(viewport.width, viewport.height);
-        await page.render({ canvasContext: ctx, viewport }).promise;
-        yield canvas;
-      }
-      pdf.destroy();
-    } else {
-      let img;
-      try {
-        img = await createImageBitmap(file);
-      } catch {
-        throw new Error(`"${file.name}" can't be opened. Use a PDF, PNG or JPG.`);
-      }
-      const [canvas, ctx] = newCanvas(PAGE_W, (PAGE_W * img.height) / img.width);
-      ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      img.close();
-      yield canvas;
-    }
-  }
-}
+let sources = []; // every page of the opened files: { file } or { file, pdf, n }
 
-const openFiles = async (list) => {
-  const files = [...list].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+// The pages inside the files, without drawing them yet.
+const listPages = async (files) => {
+  const list = [];
+  for (const file of files) {
+    if (!isPdf(file)) {
+      list.push({ file });
+      continue;
+    }
+    await loadPdfJs();
+    // isEvalSupported off: a crafted PDF must not be able to run code
+    const pdf = await pdfjsLib.getDocument({
+      data: await file.arrayBuffer(),
+      isEvalSupported: false,
+      cMapUrl: "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/",
+      cMapPacked: true,
+      standardFontDataUrl: "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/standard_fonts/",
+    }).promise;
+    for (let n = 1; n <= pdf.numPages; n++) list.push({ file, pdf, n });
+  }
+  return list;
+};
+
+const filesOf = (list) => [...new Set(list.map((s) => s.file))];
+const keyOfSheet = (list) => "sheethelper:" + filesOf(list).map((f) => f.name + "|" + f.size).join(";");
+
+const closeSources = (list) => new Set(list.map((s) => s.pdf)).forEach((pdf) => pdf?.destroy());
+
+const drawSource = async ({ file, pdf, n }, width) => {
+  if (pdf) {
+    const page = await pdf.getPage(n);
+    const viewport = page.getViewport({ scale: width / page.getViewport({ scale: 1 }).width });
+    const [canvas, ctx] = newCanvas(viewport.width, viewport.height);
+    await page.render({ canvasContext: ctx, viewport }).promise;
+    return canvas;
+  }
+  let img;
+  try {
+    img = await createImageBitmap(file);
+  } catch {
+    throw new Error(`"${file.name}" can't be opened. Use a PDF, PNG or JPG.`);
+  }
+  const [canvas, ctx] = newCanvas(width, (width * img.height) / img.width);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  img.close();
+  return canvas;
+};
+
+const loadFailed = (err) => {
+  console.error(err);
+  const messages = {
+    PasswordException: "This PDF is password protected.",
+    InvalidPDFException: "This file isn't a valid PDF.",
+  };
+  toast(messages[err.name] || err.message || "This file can't be opened.");
+};
+
+// Where each file is, when the browser tells: a reference to the original, not a copy.
+const places = new WeakMap();
+const fileAt = async (place) => {
+  const file = await place.getFile();
+  places.set(file, place);
+  return file;
+};
+
+const IMAGES = { "image/*": [".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".avif"] };
+
+// Lets the user choose files. Browsers that can't tell where they are use the input.
+const chooseFiles = async (input, accept, use) => {
+  if (!window.showOpenFilePicker) return input.click();
+  let files;
+  try {
+    const chosen = await showOpenFilePicker({ multiple: true, types: [{ description: "Sheet music", accept }] });
+    files = await Promise.all(chosen.map(fileAt));
+  } catch (err) {
+    if (err.name === "AbortError") return; // closed without choosing
+    console.warn(err);
+    return input.click();
+  }
+  use(files);
+};
+
+const inOrder = (files) => [...files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+
+// "again": a sheet from the recent list, opened as it was left
+const openFiles = async (input, again = false) => {
+  const files = again ? [...input] : inOrder(input);
   if (!files.length) return;
   pause();
   const id = ++loadId;
+  if ($("picker").open) {
+    // its question has to end before asking again
+    $("picker").close();
+    await new Promise((ok) => $("picker").addEventListener("close", ok, { once: true }));
+  }
+  let list;
+  try {
+    toast("Opening…", true);
+    list = await listPages(files);
+  } catch (err) {
+    if (id === loadId) loadFailed(err);
+    return;
+  }
+  if (id !== loadId) return closeSources(list); // another file was opened meanwhile
+  $("toast").classList.add("hidden");
+
+  const key = keyOfSheet(list);
+  const saved = readSaved(key, list.length);
+  let chosen = ((again || files.every(isPdf)) && saved?.pick) || list.map((_, i) => i + 1);
+  let details;
+  if (!again) {
+    const picked = await pickPages(list, chosen, saved);
+    if (id !== loadId || !picked) return closeSources(list);
+    ({ list, chosen, details } = picked);
+    // with the added images it may be a sheet that already had a name or notes
+    const known = keyOfSheet(list) !== key && readSaved(keyOfSheet(list), list.length);
+    if (known) for (const k in details) details[k] ||= known[k] || "";
+  }
+
+  const before = sources;
+  if (!(await loadPages(list, chosen, details))) {
+    if (sources !== list) closeSources(list);
+    return;
+  }
+  closeSources(before);
+};
+
+const showName = () => {
+  $("file-name").textContent = readSaved(saveKey, sources.length)?.title || filesOf(sources)[0].name;
+};
+
+// Draws and reads the chosen pages, and shows them. False if it didn't get to the end.
+const loadPages = async (list, chosen, details) => {
+  const id = ++loadId;
+  const key = keyOfSheet(list);
   const loaded = [];
   try {
-    for await (const canvas of readPages(files)) {
-      if (id !== loadId) return; // another file was opened meanwhile
-      const straight = flatten(canvas);
-      loaded.push({ canvas: straight, rows: detectRows(straight) });
-      toast(`Reading page ${loaded.length}…`, true);
+    for (const num of chosen) {
+      const source = list[num - 1];
+      const known = pages.find((page) => page.source === source);
+      if (known) {
+        loaded.push({ ...known, num }); // read before, with its corrections
+        continue;
+      }
+      toast(`Reading page ${num} (${loaded.length + 1} of ${chosen.length})…`, true);
+      const straight = flatten(await drawSource(source, PAGE_W));
+      if (id !== loadId) return false;
+      loaded.push({ num, source, canvas: straight, rows: detectRows(straight) });
       await new Promise((r) => setTimeout(r));
     }
   } catch (err) {
-    console.error(err);
-    if (id !== loadId) return;
-    const messages = {
-      PasswordException: "This PDF is password protected.",
-      InvalidPDFException: "This file isn't a valid PDF.",
-    };
-    toast(messages[err.name] || err.message || "This file can't be opened.");
-    return;
+    if (id === loadId) loadFailed(err);
+    return false;
   }
-  if (id !== loadId) return;
+  if (id !== loadId) return false;
 
+  const reused = new Set(pages.map((page) => page.source));
+  // the same sheet with more images: what was saved for it goes along
+  const grown = key !== saveKey && loaded.some((page) => reused.has(page.source)) && readSaved(saveKey, sources.length)?.rows;
+  const replaced = key !== saveKey && loaded.some((page) => reused.has(page.source)) && saveKey;
+  sources = list;
   pages = loaded;
-  saveKey = "sheethelper:" + files.map((f) => f.name + "|" + f.size).join(";");
-  const saved = readSaved();
-  if (saved) {
+  saveKey = key;
+  const saved = readSaved(key, list.length);
+  if (saved?.bpm) {
     $("bpm").value = saved.bpm;
     $("beats").value = saved.beats;
-    saved.rows.forEach((rows, i) => (pages[i].rows = rows));
   }
+  for (const page of pages) if (!reused.has(page.source)) page.rows = saved?.rows?.[page.num - 1] ?? page.rows;
+  if (grown) save();
+  store({ pick: chosen, ...details });
 
   $("pages").innerHTML = "";
   pages.forEach((page, p) => {
@@ -152,39 +255,343 @@ const openFiles = async (list) => {
   $("empty").classList.add("hidden");
   $("player").classList.remove("hidden");
   document.querySelectorAll(".needs-sheet").forEach((b) => (b.disabled = false));
-  $("file-name").textContent = files.length > 1 ? `${files.length} images` : files[0].name;
+  showName();
+  $("btn-pages").classList.remove("hidden");
+  remember(key, list, replaced);
   $("stage").scrollTo(0, 0);
   pos = 0;
   setEditing(false);
 
-  const missing = pages.flatMap((pg, i) => (pg.rows.length ? [] : [i + 1]));
+  const missing = pages.filter((page) => !page.rows.length).map((page) => page.num);
   if (missing.length)
     toast(`No staves found on page ${missing.join(", ")}. Use "Fix measures" to mark them by hand.`);
   else toast(`Found ${countMeasures()} measures. Check the tempo and beats, then press play.`);
   if ($("notes").checked) readNotes();
+  return true;
 };
 
-const countMeasures = () => pages.reduce((n, p) => n + p.rows.reduce((k, r) => k + r.m.length, 0), 0);
+/* ---- choosing pages ---- */
 
-const readSaved = () => {
+// "2-4, 7" → [2, 3, 4, 7]; null if it can't be understood
+const parsePages = (text, count) => {
+  const found = new Set();
+  for (const part of text.replace(/\s*[-–]\s*/g, "-").split(/[,;\s]+/).filter(Boolean)) {
+    const m = part.match(/^(\d+)(?:-(\d+))?$/);
+    if (!m) return null;
+    const [a, b] = [Number(m[1]), Number(m[2] ?? m[1])];
+    if (a < 1 || b > count || a > b) return null;
+    for (let n = a; n <= b; n++) found.add(n);
+  }
+  return [...found].sort((a, b) => a - b);
+};
+
+// [2, 3, 4, 7] → "2-4, 7"
+const pagesText = (list) => {
+  const runs = [];
+  for (const n of list) {
+    if (runs.length && runs.at(-1)[1] === n - 1) runs.at(-1)[1] = n;
+    else runs.push([n, n]);
+  }
+  return runs.map(([a, b]) => (a === b ? a : `${a}-${b}`)).join(", ");
+};
+
+// A web address, completed with https:// if needed; null if it isn't one.
+const webAddress = (text) => {
+  const t = text.trim();
+  if (!t) return "";
   try {
-    const s = JSON.parse(localStorage.getItem(saveKey));
-    return s && s.rows.length === pages.length ? s : null;
+    const url = new URL(/^[a-z][a-z\d+.-]*:/i.test(t) ? t : "https://" + t);
+    return /^https?:$/.test(url.protocol) && url.hostname.includes(".") && !/\s/.test(t) ? url.href : null;
   } catch {
     return null;
   }
 };
 
-const save = () => {
-  if (!pages.length) return;
-  try {
-    localStorage.setItem(
-      saveKey,
-      JSON.stringify({ bpm: globalBpm(), beats: globalBeats(), rows: pages.map((p) => p.rows) })
+// Asks which pages to read and the details of the sheet, and lets add images after
+// the last one. Gives { list, chosen: their numbers, details }, or null if cancelled.
+// "editing": the sheet is already open.
+const pickPages = (given, start, details, editing = false) =>
+  new Promise((done) => {
+    const list = [...given];
+    const dialog = $("picker");
+    const field = $("pick-range");
+    const images = list.some((s) => !s.pdf);
+    let chosen = new Set(start);
+    const cards = [];
+    const numbers = () => cards.flatMap((card, i) => (card.disabled ? [] : [i + 1])); // the ones that can be read
+
+    const show = (write) => {
+      cards.forEach((card, i) => card.setAttribute("aria-pressed", chosen.has(i + 1)));
+      const sorted = [...chosen].sort((a, b) => a - b);
+      if (write) field.value = pagesText(sorted);
+      const bad = !write && !parsePages(field.value, list.length);
+      field.setAttribute("aria-invalid", bad);
+      $("pick-hint").textContent = bad ? `Write pages from 1 to ${list.length}, like 2-4 or 1, 3.` : "";
+      $("pick-ok").disabled = bad || !chosen.size;
+      const same = editing && list.length === given.length && sorted.join() === start.join();
+      $("pick-ok").textContent = same ? "Save" : chosen.size === 1 ? "Read 1 page" : `Read ${chosen.size} pages`;
+      $("pick-tools").classList.toggle("hidden", list.length < 2);
+    };
+
+    // small pictures, drawn only when they come into view
+    const watcher = new IntersectionObserver(
+      (entries) =>
+        entries.filter((e) => e.isIntersecting).forEach(async ({ target }) => {
+          watcher.unobserve(target);
+          const i = cards.indexOf(target);
+          const source = list[i];
+          try {
+            source.thumb ??= await drawSource(source, 240);
+            target.firstChild.replaceChildren(source.thumb);
+          } catch {
+            if (source.pdf) return; // no picture: the number is enough
+            target.disabled = true;
+            target.firstChild.textContent = "This image can't be opened";
+            chosen.delete(i + 1);
+            show(true);
+          }
+        }),
+      { root: $("pick-body"), rootMargin: "200px" }
     );
+
+    const addCard = (source) => {
+      const n = cards.length + 1;
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "pick";
+      card.innerHTML = `<span class="sheet"></span><b>${n}</b>`;
+      card.setAttribute("aria-label", `Page ${n}`);
+      if (!source.pdf) card.title = source.file.name;
+      card.onclick = () => {
+        chosen.has(n) ? chosen.delete(n) : chosen.add(n);
+        show(true);
+      };
+      cards.push(card);
+      $("pick-add").before(card);
+      watcher.observe(card);
+    };
+
+    field.oninput = () => {
+      const typed = parsePages(field.value, list.length);
+      if (typed) chosen = new Set(typed.filter((n) => numbers().includes(n)));
+      show(false);
+    };
+    $("pick-all").onclick = () => {
+      chosen = new Set(numbers());
+      show(true);
+    };
+    $("pick-none").onclick = () => {
+      chosen.clear();
+      show(true);
+    };
+    const addImages = (files) => {
+      if (!dialog.open) return;
+      for (const file of inOrder(files)) {
+        if (isPdf(file)) continue;
+        list.push({ file });
+        chosen.add(list.length);
+        addCard(list.at(-1));
+      }
+      show(true);
+      $("pick-add").scrollIntoView({ block: "nearest" });
+    };
+    $("pick-add").onclick = () => chooseFiles($("add-input"), IMAGES, addImages);
+    $("add-input").onchange = (e) => {
+      addImages(e.target.files);
+      e.target.value = "";
+    };
+    const link = $("pick-link");
+    link.oninput = () => {
+      const url = webAddress(link.value);
+      link.setCustomValidity(url === null ? "Write a web address, like youtube.com/watch…" : "");
+      $("pick-visit").classList.toggle("hidden", !url);
+      if (url) $("pick-visit").href = url;
+    };
+    $("pick-name").value = details?.title || "";
+    $("pick-name").placeholder = given[0].file.name;
+    link.value = details?.link || "";
+    link.oninput();
+    $("pick-notes").value = details?.notes || "";
+
+    $("pick-cancel").onclick = () => dialog.close();
+    $("pick-form").onsubmit = (e) => {
+      e.preventDefault();
+      if (!$("pick-ok").disabled) dialog.close("ok");
+    };
+
+    $("pick-list").querySelectorAll(".pick:not(#pick-add)").forEach((card) => card.remove());
+    $("pick-add").classList.toggle("hidden", !images);
+    $("pick-title").textContent = images ? "Pages of your sheet" : "Which pages do you want to read?";
+    dialog.returnValue = "";
+    dialog.onclose = () => {
+      watcher.disconnect();
+      if (dialog.returnValue !== "ok") return done(null);
+      const written = { title: $("pick-name").value.trim(), link: webAddress(link.value) || "", notes: $("pick-notes").value.trim() };
+      done({ list, chosen: [...chosen].sort((a, b) => a - b), details: written });
+    };
+    dialog.showModal();
+    list.forEach(addCard);
+    show(true);
+    $("pick-body").scrollTop = 0;
+    $("pick-ok").focus(); // not the text field: it would open the keyboard on a tablet
+  });
+
+const countMeasures = () => pages.reduce((n, p) => n + p.rows.reduce((k, r) => k + r.m.length, 0), 0);
+
+// What is remembered of a sheet: { title, link, notes, bpm, beats, pick, rows }. "rows" has a place for
+// every page of the file, empty for the ones that were never read.
+const readSaved = (key, count) => {
+  try {
+    const s = JSON.parse(localStorage.getItem(key));
+    if (!s || (s.rows && s.rows.length !== count)) return null;
+    if (!s.pick?.length || s.pick.some((n) => !(n >= 1 && n <= count))) delete s.pick;
+    return s;
+  } catch {
+    return null;
+  }
+};
+
+const store = (part) => {
+  try {
+    localStorage.setItem(saveKey, JSON.stringify({ ...readSaved(saveKey, sources.length), ...part }));
   } catch {
     // storage full or blocked: the app still works, it just won't remember
   }
+};
+
+const save = () => {
+  if (!pages.length) return;
+  // corrections of pages that aren't being read now are kept
+  const rows = readSaved(saveKey, sources.length)?.rows ?? sources.map(() => null);
+  for (const page of pages) rows[page.num - 1] = page.rows;
+  store({ bpm: globalBpm(), beats: globalBeats(), rows });
+};
+
+/* ================= Recent sheets ================= */
+
+// The list is in localStorage: [{ key, name, images, count, at, thumb }]. Files are not
+// copied, only where they are is kept. Browsers don't show paths: they give a reference
+// to the file that can only be saved in IndexedDB, by the same key.
+const RECENT = "sheethelper-recent";
+const MAX_RECENT = 20;
+
+let database;
+const inPlaces = async (mode, work) => {
+  database ??= new Promise((ok, fail) => {
+    const open = indexedDB.open("sheethelper-places", 1);
+    open.onupgradeneeded = () => open.result.createObjectStore("places");
+    open.onsuccess = () => ok(open.result);
+    open.onerror = () => {
+      database = undefined;
+      fail(open.error);
+    };
+  });
+  const db = await database;
+  return new Promise((ok, fail) => {
+    const change = db.transaction("places", mode);
+    const request = work(change.objectStore("places"));
+    change.oncomplete = () => ok(request.result);
+    change.onerror = change.onabort = () => fail(change.error);
+  });
+};
+
+const readRecent = () => {
+  try {
+    const list = JSON.parse(localStorage.getItem(RECENT));
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+};
+
+const forget = async (keys) => {
+  localStorage.setItem(RECENT, JSON.stringify(readRecent().filter((r) => !keys.includes(r.key))));
+  for (const key of keys) await inPlaces("readwrite", (store) => store.delete(key));
+};
+
+// Puts the open sheet first in the list. "replaced": the same sheet before adding images.
+const remember = async (key, list, replaced) => {
+  const files = filesOf(list);
+  const [small, ctx] = newCanvas(120, (120 * pages[0].canvas.height) / pages[0].canvas.width);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(pages[0].canvas, 0, 0, small.width, small.height);
+  const entry = {
+    key,
+    name: files[0].name,
+    images: files.filter((f) => !isPdf(f)).length,
+    count: list.length,
+    at: Date.now(),
+    thumb: small.toDataURL("image/jpeg", 0.7),
+  };
+  try {
+    const all = [entry, ...readRecent().filter((r) => r.key !== key)];
+    localStorage.setItem(RECENT, JSON.stringify(all));
+    const known = files.map((f) => places.get(f));
+    if (known.every(Boolean)) await inPlaces("readwrite", (store) => store.put(known, key));
+    const old = all.slice(MAX_RECENT).map((r) => r.key);
+    if (replaced) old.push(replaced);
+    await forget(old);
+  } catch (err) {
+    console.warn(err); // without a reference the file is asked for again
+  }
+  showRecent();
+};
+
+const openRecent = async ({ key, name, images }) => {
+  try {
+    const known = await inPlaces("readonly", (store) => store.get(key));
+    if (known) {
+      for (const place of known) {
+        const allowed = await place.queryPermission({ mode: "read" });
+        if (allowed !== "granted" && (await place.requestPermission({ mode: "read" })) !== "granted") {
+          return toast("The browser needs your permission to open this file again.");
+        }
+      }
+      return openFiles(await Promise.all(known.map(fileAt)), true);
+    }
+  } catch (err) {
+    console.warn(err); // moved, renamed or deleted
+  }
+  toast(`Choose "${name}"${images > 1 ? " and its other images" : ""} again: the browser can't find it by itself.`);
+  choose();
+};
+
+const showRecent = () => {
+  const list = readRecent();
+  $("recent").classList.toggle("hidden", !list.length);
+  $("recent-list").replaceChildren(
+    ...list.map((sheet) => {
+      const { key, name, images, count, at, thumb } = sheet;
+      const title = readSaved(key, count)?.title || name;
+      const item = document.createElement("li");
+      const open = document.createElement("button");
+      open.className = "recent-open";
+      const picture = document.createElement("img");
+      picture.src = thumb;
+      picture.alt = "";
+      const text = document.createElement("span");
+      const strong = document.createElement("b");
+      strong.textContent = title;
+      const small = document.createElement("small");
+      const amount = images === count ? "image" : "page";
+      const day = new Date(at).toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric" });
+      small.textContent = `${count} ${amount}${count === 1 ? "" : "s"} · ${day}`;
+      text.append(strong, small);
+      open.append(picture, text);
+      open.onclick = () => openRecent(sheet);
+      const remove = document.createElement("button");
+      remove.className = "btn recent-remove";
+      remove.textContent = "✕";
+      remove.title = "Remove from recent";
+      remove.setAttribute("aria-label", `Remove ${title} from recent`);
+      remove.onclick = async () => {
+        await forget([key]).catch(console.warn);
+        showRecent();
+      };
+      item.append(open, remove);
+      return item;
+    })
+  );
 };
 
 /* ================= Reading the page ================= */
@@ -626,7 +1033,7 @@ const readNotes = async () => {
   if (todo.length) {
     pause();
     for (const page of todo) {
-      toast(`Reading the notes of page ${pages.indexOf(page) + 1} of ${pages.length}…`, true);
+      toast(`Reading the notes of page ${page.num} (${pages.indexOf(page) + 1} of ${pages.length})…`, true);
       await new Promise((r) => setTimeout(r, 30)); // let the message show
       if (id !== loadId) return;
       page.symbols = readSymbols(page.canvas);
@@ -856,7 +1263,7 @@ const showPosition = () => {
     const count = Math.max(1, Math.round(e.beats));
     $("count").textContent = clamp(count - Math.ceil((songStart - pos) / e.spb - 1e-6) + 1, 1, count);
   }
-  $("place").textContent = `Measure ${e.n} of ${countMeasures()} · page ${e.p + 1} of ${pages.length}`;
+  $("place").textContent = `Measure ${e.n} of ${countMeasures()} · page ${pages[e.p].num} of ${sources.length}`;
 
   const row = pages[e.p].rows[e.r];
   const x = cursorAt(e, row, clamp((t - e.t) / e.dur, 0, 1));
@@ -1090,6 +1497,26 @@ const openPop = (html, x, y) => {
   pop.style.top = clamp(y + 10, 8, Math.max(8, innerHeight - pop.offsetHeight - 8)) + "px";
 };
 
+// the (i) beside Notes: shown on hover, keyboard focus or a tap
+const tip = $("tip");
+const info = $("notes-info");
+const closeTip = () => tip.classList.add("hidden");
+const openTip = () => {
+  tip.classList.remove("hidden");
+  const at = info.getBoundingClientRect();
+  const x = at.left + at.width / 2 - tip.offsetWidth / 2;
+  const above = at.top - tip.offsetHeight - 6;
+  tip.style.left = clamp(x, 8, Math.max(8, innerWidth - tip.offsetWidth - 8)) + "px";
+  tip.style.top = (above >= 8 ? above : at.bottom + 6) + "px";
+};
+info.onclick = info.onfocus = openTip;
+info.onblur = closeTip;
+info.onpointerenter = (e) => e.pointerType === "mouse" && openTip();
+info.onpointerleave = (e) => e.pointerType === "mouse" && closeTip();
+document.addEventListener("pointerdown", (e) => !info.contains(e.target) && closeTip());
+document.addEventListener("scroll", closeTip, true);
+addEventListener("resize", closeTip);
+
 const barMenu = (p, r, i, x, y) => {
   openPop(`<b>Barline</b><button class="btn" id="p-del">Delete barline</button>`, x, y);
   $("p-del").onclick = () => {
@@ -1153,12 +1580,51 @@ function toast(text, stay) {
   if (!stay) toastTimer = setTimeout(() => $("toast").classList.add("hidden"), 6000);
 }
 
-const choose = () => $("file-input").click();
-$("btn-open").onclick = choose;
-$("btn-open-big").onclick = choose;
+const choose = () => chooseFiles($("file-input"), { "application/pdf": [".pdf"], ...IMAGES }, openFiles);
+$("btn-open").onclick = () => choose();
+showRecent();
+$("btn-open-big").onclick = () => choose();
 $("file-input").onchange = (e) => {
   openFiles(e.target.files);
   e.target.value = "";
+};
+
+$("btn-pages").onclick = async () => {
+  pause();
+  closePop();
+  const id = loadId;
+  const now = pages.map((p) => p.num);
+  const picked = await pickPages(sources, now, readSaved(saveKey, sources.length), true);
+  if (!picked || id !== loadId) return;
+  const { list, chosen, details } = picked;
+  if (list.length !== sources.length || chosen.join() !== now.join()) loadPages(list, chosen, details);
+  else {
+    store(details);
+    showName();
+    showRecent();
+  }
+};
+
+// back to the start, where the recent sheets are
+$("btn-home").onclick = () => {
+  loadId++; // whatever was being opened stops
+  pause();
+  closePop();
+  $("toast").classList.add("hidden");
+  closeSources(sources);
+  sources = [];
+  pages = [];
+  saveKey = "";
+  pos = 0;
+  setEditing(false);
+  $("pages").innerHTML = "";
+  $("file-name").textContent = "";
+  $("player").classList.add("hidden");
+  $("btn-pages").classList.add("hidden");
+  $("btn-edit").disabled = true;
+  $("empty").classList.remove("hidden");
+  $("stage").scrollTo(0, 0);
+  showRecent();
 };
 
 $("btn-edit").disabled = true;
@@ -1262,7 +1728,11 @@ matchMedia("(orientation: portrait)").addEventListener("change", () => {
 });
 
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") closePop();
+  if ($("picker").open) return;
+  if (e.key === "Escape") {
+    closePop();
+    closeTip();
+  }
   if (!pages.length || e.target.matches("input:not([type=range]):not([type=checkbox]), select")) return;
   if (e.key === " ") {
     e.preventDefault();
@@ -1278,7 +1748,7 @@ document.addEventListener("keydown", (e) => {
 });
 // a focused button would also react to the space bar on release
 document.addEventListener("keyup", (e) => {
-  if (e.key === " " && pages.length && e.target.matches("button") && !pop.contains(e.target)) e.preventDefault();
+  if (e.key === " " && pages.length && !$("picker").open && e.target.matches("button") && !pop.contains(e.target)) e.preventDefault();
 });
 
 const stage = $("stage");
@@ -1289,8 +1759,13 @@ document.addEventListener("dragover", (e) => {
 document.addEventListener("dragleave", (e) => {
   if (!e.relatedTarget) stage.classList.remove("drop");
 });
-document.addEventListener("drop", (e) => {
+document.addEventListener("drop", async (e) => {
   e.preventDefault();
   stage.classList.remove("drop");
-  openFiles(e.dataTransfer.files);
+  const files = [...e.dataTransfer.files];
+  // has to be asked for before anything else happens
+  const asked = [...e.dataTransfer.items].filter((i) => i.kind === "file").map((i) => i.getAsFileSystemHandle?.());
+  const found = await Promise.all(asked).catch(() => []);
+  files.forEach((file, i) => found[i]?.kind === "file" && places.set(file, found[i]));
+  openFiles(files);
 });

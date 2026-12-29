@@ -13,8 +13,9 @@
 
 <body>
     <header id="topbar">
-        <div class="brand">🎹 <b>Sheet Helper</b></div>
+        <button class="brand" id="btn-home" title="Start: open a sheet or a recent one" aria-label="Sheet Helper, go to start">🎹 <b>Sheet Helper</b></button>
         <button class="btn" id="btn-open">Open sheet</button>
+        <button class="btn hidden" id="btn-pages" title="Pages, name, reference and notes">Pages</button>
         <button class="btn needs-sheet" id="btn-edit" aria-pressed="false">Fix measures</button>
         <button class="btn" id="btn-tablet" aria-pressed="false" title="Design for the TCL NXTPAPER 14 tablet">NXTPAPER 14</button>
         <button class="btn" id="btn-full" aria-pressed="false">Full screen</button>
@@ -37,6 +38,10 @@
             <p>Choose a PDF, or one or more images (one per page). You can also drop them here.</p>
             <button class="btn primary" id="btn-open-big">Choose file</button>
             <p class="small">Your sheet stays on this device.</p>
+            <section id="recent" class="hidden" aria-labelledby="recent-title">
+                <h2 id="recent-title">Recent</h2>
+                <ul id="recent-list"></ul>
+            </section>
         </div>
         <div id="pages"></div>
     </main>
@@ -62,14 +67,46 @@
                         <option value="1.25">125%</option>
                     </select></label>
                 <label><input type="checkbox" id="metro" checked> Metronome</label>
-                <label title="Play the notes read from the sheet"><input type="checkbox" id="notes"> Notes</label>
+                <span class="with-info">
+                    <label title="Play the notes read from the sheet"><input type="checkbox" id="notes"> Notes</label>
+                    <button type="button" class="info" id="notes-info" aria-label="About the notes" aria-describedby="tip"><span>i</span></button>
+                </span>
                 <label><input type="checkbox" id="countin" checked> Count-in</label>
                 <label>Zoom <input type="range" id="zoom" min="40" max="200" value="100"></label>
             </div>
         </div>
     </footer>
 
+    <dialog id="picker" aria-labelledby="pick-title">
+        <form id="pick-form">
+            <h2 id="pick-title">Which pages do you want to read?</h2>
+            <div id="pick-body">
+                <div id="pick-details">
+                    <label>Name (optional) <input type="text" id="pick-name" maxlength="120" autocomplete="off"></label>
+                    <label>Reference link (optional)
+                        <span class="pick-link"><input type="text" id="pick-link" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="youtube.com/watch…"><a class="btn hidden" id="pick-visit" target="_blank" rel="noopener noreferrer">Open ↗</a></span></label>
+                    <label class="wide">Notes (optional) <textarea id="pick-notes" rows="2" maxlength="5000"></textarea></label>
+                </div>
+                <div class="pick-bar" id="pick-tools">
+                    <label>Pages <input type="text" id="pick-range" autocomplete="off" placeholder="2-4, 7" aria-describedby="pick-hint"></label>
+                    <button type="button" class="btn" id="pick-all">All</button>
+                    <button type="button" class="btn" id="pick-none">None</button>
+                    <span id="pick-hint" role="status"></span>
+                </div>
+                <div id="pick-list">
+                    <button type="button" class="pick" id="pick-add"><span class="sheet">+</span><b>Add image</b></button>
+                </div>
+            </div>
+            <input type="file" id="add-input" accept="image/*" multiple hidden>
+            <div class="pick-end">
+                <button type="button" class="btn" id="pick-cancel">Cancel</button>
+                <button type="submit" class="btn primary" id="pick-ok">Read</button>
+            </div>
+        </form>
+    </dialog>
+
     <div id="pop" class="hidden"></div>
+    <div id="tip" class="hidden" role="tooltip">Notes are read from the picture, so a few may be wrong. and it may cause issues with timing.</div>
     <div id="count" class="hidden"></div>
     <div id="toast" class="hidden" role="status"></div>
 
