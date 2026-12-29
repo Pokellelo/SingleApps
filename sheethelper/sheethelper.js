@@ -185,7 +185,10 @@ const openFiles = async (input, again = false) => {
     ({ list, chosen, details } = picked);
     // with the added images it may be a sheet that already had a name or notes
     const known = keyOfSheet(list) !== key && readSaved(keyOfSheet(list), list.length);
-    if (known) for (const k in details) details[k] ||= known[k] || "";
+    if (known) {
+      if (details.title === list[0].file.name) details.title = ""; // only the name filled in for them
+      for (const k in details) details[k] ||= known[k] || "";
+    }
   }
 
   const before = sources;
@@ -229,6 +232,7 @@ const loadPages = async (list, chosen, details) => {
   // the same sheet with more images: what was saved for it goes along
   const grown = key !== saveKey && loaded.some((page) => reused.has(page.source)) && readSaved(saveKey, sources.length)?.rows;
   const replaced = key !== saveKey && loaded.some((page) => reused.has(page.source)) && saveKey;
+  const added = Math.min(addedAt(key, list.length) ?? Date.now(), (replaced && addedAt(replaced, sources.length)) || Infinity);
   sources = list;
   pages = loaded;
   saveKey = key;
@@ -239,7 +243,7 @@ const loadPages = async (list, chosen, details) => {
   }
   for (const page of pages) if (!reused.has(page.source)) page.rows = saved?.rows?.[page.num - 1] ?? page.rows;
   if (grown) save();
-  store({ pick: chosen, ...details });
+  store({ pick: chosen, added, ...details });
 
   $("pages").innerHTML = "";
   pages.forEach((page, p) => {
@@ -407,7 +411,7 @@ const pickPages = (given, start, details, editing = false) =>
       $("pick-visit").classList.toggle("hidden", !url);
       if (url) $("pick-visit").href = url;
     };
-    $("pick-name").value = details?.title || "";
+    $("pick-name").value = details?.title ?? given[0].file.name; // the first time; emptied by hand, it stays empty
     $("pick-name").placeholder = given[0].file.name;
     link.value = details?.link || "";
     link.oninput();
@@ -438,7 +442,7 @@ const pickPages = (given, start, details, editing = false) =>
 
 const countMeasures = () => pages.reduce((n, p) => n + p.rows.reduce((k, r) => k + r.m.length, 0), 0);
 
-// What is remembered of a sheet: { title, link, notes, bpm, beats, pick, rows }. "rows" has a place for
+// What is remembered of a sheet: { title, link, notes, added, bpm, beats, pick, rows }. "rows" has a place for
 // every page of the file, empty for the ones that were never read.
 const readSaved = (key, count) => {
   try {
@@ -509,6 +513,10 @@ const forget = async (keys) => {
   for (const key of keys) await inPlaces("readwrite", (store) => store.delete(key));
 };
 
+// When a sheet was opened for the first time. For those from before this was saved, the
+// oldest date known is the one in the list.
+const addedAt = (key, count) => readSaved(key, count)?.added ?? readRecent().find((r) => r.key === key)?.at;
+
 // Puts the open sheet first in the list. "replaced": the same sheet before adding images.
 const remember = async (key, list, replaced) => {
   const files = filesOf(list);
@@ -534,7 +542,7 @@ const remember = async (key, list, replaced) => {
   } catch (err) {
     console.warn(err); // without a reference the file is asked for again
   }
-  showRecent();
+  showRecent(0);
 };
 
 const openRecent = async ({ key, name, images }) => {
@@ -556,9 +564,20 @@ const openRecent = async ({ key, name, images }) => {
   choose();
 };
 
-const showRecent = () => {
-  const list = readRecent();
-  $("recent").classList.toggle("hidden", !list.length);
+const RECENT_PER_PAGE = 4;
+let recentPage = 0;
+
+const showRecent = (page = recentPage) => {
+  const all = readRecent();
+  const last = Math.max(0, Math.ceil(all.length / RECENT_PER_PAGE) - 1);
+  recentPage = clamp(page, 0, last); // removing the only sheet of the last page goes one back
+  const list = all.slice(recentPage * RECENT_PER_PAGE, (recentPage + 1) * RECENT_PER_PAGE);
+  $("recent").classList.toggle("hidden", !all.length);
+  $("recent").classList.toggle("paged", last > 0);
+  $("recent-pager").classList.toggle("hidden", !last);
+  $("recent-place").textContent = `${recentPage + 1} of ${last + 1}`;
+  $("recent-prev").disabled = !recentPage;
+  $("recent-next").disabled = recentPage === last;
   $("recent-list").replaceChildren(
     ...list.map((sheet) => {
       const { key, name, images, count, at, thumb } = sheet;
@@ -574,9 +593,13 @@ const showRecent = () => {
       strong.textContent = title;
       const small = document.createElement("small");
       const amount = images === count ? "image" : "page";
-      const day = new Date(at).toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric" });
-      small.textContent = `${count} ${amount}${count === 1 ? "" : "s"} · ${day}`;
-      text.append(strong, small);
+      const day = { day: "numeric", month: "short", year: "numeric" };
+      const opened = new Date(at).toLocaleDateString("en", day);
+      small.textContent = `${count} ${amount}${count === 1 ? "" : "s"} · Opened ${opened}`;
+      const first = document.createElement("small");
+      const added = new Date(addedAt(key, count));
+      first.textContent = `Added ${added.toLocaleString("en", { ...day, hour: "numeric", minute: "2-digit" })}`;
+      text.append(strong, small, first);
       open.append(picture, text);
       open.onclick = () => openRecent(sheet);
       const remove = document.createElement("button");
@@ -593,6 +616,8 @@ const showRecent = () => {
     })
   );
 };
+$("recent-prev").onclick = () => showRecent(recentPage - 1);
+$("recent-next").onclick = () => showRecent(recentPage + 1);
 
 /* ================= Reading the page ================= */
 
@@ -1624,7 +1649,7 @@ $("btn-home").onclick = () => {
   $("btn-edit").disabled = true;
   $("empty").classList.remove("hidden");
   $("stage").scrollTo(0, 0);
-  showRecent();
+  showRecent(0);
 };
 
 $("btn-edit").disabled = true;

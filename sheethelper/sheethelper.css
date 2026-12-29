@@ -173,6 +173,19 @@ body {
   background: var(--bar);
 }
 
+#recent.paged ul {
+  align-content: start;
+  min-height: 344px; /* four sheets, so the buttons stay in place on the last page */
+}
+
+#recent-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+}
+
 .recent-open {
   display: flex;
   flex: 1;
@@ -200,6 +213,7 @@ body {
 
 .recent-open span {
   min-width: 0;
+  line-height: 1.25; /* three lines, no taller than the picture */
 }
 
 .recent-open b,
