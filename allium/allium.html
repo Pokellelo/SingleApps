@@ -11,15 +11,45 @@
 </head>
 
 <body>
-    <div id="levelDisplay">
-        <b>🧅 <span id="count">1</span></b>
-        <small>Spawn chance: <span id="chance">0</span>%</small>
-        <button id="btn-reset" onclick="resetGame()">Clear save</button>
-    </div>
-
+    <canvas id="pov3d" hidden></canvas>
+    <canvas id="garden" tabindex="0" aria-label="Allium garden. Press space to water the selected plant."></canvas>
     <div id="field"></div>
 
+    <div id="levelDisplay">
+        <b>🧅 <span id="count">1</span></b>
+        <small><span id="blooming">0</span> in bloom <span id="daytime">☀️</span> <span id="rain" hidden>🌧️</span> <span id="pests"></span><button id="btn-reset" onclick="resetGame()">Clear save</button></small>
+        <div id="views">
+            <button class="active" data-view="aerial">Aerial</button>
+            <button data-view="under">Underground</button>
+            <button data-view="pov">POV</button>
+        </div>
+    </div>
+
+    <div id="stagePanel">
+        <b id="stageName"></b>
+        <div id="stageSteps"></div>
+        <small id="hint"></small>
+        <button id="btn-bug" hidden>Change bug</button>
+    </div>
+
+    <div id="bugPicker" hidden>
+        <h2>Choose your bug</h2>
+        <p>Eat the pests before they kill the plants. Go around the plants: going through them hurts them.</p>
+        <div id="goodBugs" class="bugs"></div>
+        <h3>The pests</h3>
+        <div id="badBugs" class="bugs"></div>
+    </div>
+
 </body>
+<script type="text/javascript" src="./plant.js"></script>
+<script type="text/javascript" src="./underground.js"></script>
+<script type="text/javascript" src="./weather.js"></script>
+<script type="text/javascript" src="./daytime.js"></script>
+<script type="text/javascript" src="./bugs.js"></script>
+<script type="text/javascript" src="./pests.js"></script>
+<script type="text/javascript" src="./bugs3d.js"></script>
+<script type="text/javascript" src="./scene3d.js"></script>
+<script type="text/javascript" src="./pov.js"></script>
 <script type="text/javascript" src="./allium.js"></script>
 
 </html>

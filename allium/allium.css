@@ -2,50 +2,46 @@ body {
   padding: 0px;
   margin: 0px;
   overscroll-behavior: contain;
-  background: linear-gradient(30deg, #000000, #112915);
+  background: #4d7a38;
   color: white;
   overflow: hidden;
   min-height: 100vh;
   font-family: sans-serif;
 }
 
+#pov3d {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+#garden {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* holds the floating texts, clicks go through to the garden */
 #field {
   position: fixed;
   inset: 0;
-}
-
-.allium {
-  position: absolute;
-  cursor: pointer;
-  user-select: none;
-  line-height: 1;
-  transform: translate(-50%, -50%);
-  transition: transform 100ms;
-  animation: spawn 300ms ease-out;
-}
-
-.allium:hover {
-  filter: brightness(1.2);
-}
-
-.allium:active {
-  transform: translate(-50%, -50%) scale(0.85);
-}
-
-.allium.main {
-  font-size: 90px;
-  z-index: 2;
+  pointer-events: none;
 }
 
 .floating-text {
   position: absolute;
-  pointer-events: none;
   user-select: none;
   font-weight: bold;
-  color: #b6ff9e;
+  font-size: 18px;
+  color: white;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
   transform: translate(-50%, -50%);
-  animation: float-up 800ms ease-out forwards;
-  z-index: 3;
+  animation: float-up 1200ms ease-out forwards;
 }
 
 #levelDisplay {
@@ -59,7 +55,7 @@ body {
   align-items: center;
   gap: 4px;
   text-align: center;
-  opacity: 0.85;
+  opacity: 0.9;
   background-color: white;
   border-radius: 25px;
   color: black;
@@ -71,21 +67,212 @@ body {
   font-size: 22px;
 }
 
-#btn-reset {
+#levelDisplay button {
   border: none;
   border-radius: 10px;
-  padding: 4px 10px;
-  background-color: #1d6b2a;
-  color: white;
+  padding: 7px 11px;
+  background-color: #dfe8db;
+  color: #1b3a20;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-@keyframes spawn {
-  from {
-    transform: translate(-50%, -50%) scale(0);
+#levelDisplay button:hover {
+  filter: brightness(0.94);
+}
+
+#levelDisplay #btn-reset {
+  margin-left: 6px;
+  padding: 3px 8px;
+  background: none;
+  text-decoration: underline;
+}
+
+#views {
+  display: flex;
+  gap: 4px;
+}
+
+#levelDisplay #views .active {
+  background-color: #1d6b2a;
+  color: white;
+}
+
+#pests:not(:empty) {
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #c0341d;
+  color: white;
+  font-weight: bold;
+}
+
+#stagePanel {
+  position: fixed;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  width: min(360px, calc(100vw - 20px));
+  box-sizing: border-box;
+  padding: 10px 18px 12px;
+  border-radius: 20px;
+  background: rgba(20, 28, 16, 0.78);
+  text-align: center;
+  user-select: none;
+  pointer-events: none;
+  z-index: 4;
+}
+
+#stageSteps {
+  display: flex;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+#stageSteps span {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.22);
+  overflow: hidden;
+}
+
+#stageSteps i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: #cf9bf0;
+}
+
+#hint {
+  display: block;
+  margin-top: 8px;
+}
+
+#hint:empty {
+  display: none;
+}
+
+#stagePanel button {
+  margin-top: 8px;
+  border: none;
+  border-radius: 10px;
+  padding: 7px 14px;
+  background: #cf9bf0;
+  color: #22112e;
+  font-weight: bold;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+#bugPicker {
+  position: fixed;
+  left: 50%;
+  top: 136px;
+  bottom: 14px;
+  transform: translateX(-50%);
+  width: min(860px, calc(100vw - 20px));
+  box-sizing: border-box;
+  padding: 18px;
+  overflow-y: auto;
+  border-radius: 20px;
+  background: #f6f3e4;
+  color: #26301f;
+  text-align: center;
+  z-index: 5;
+}
+
+#bugPicker h2,
+#bugPicker h3 {
+  margin: 0;
+}
+
+#bugPicker h3 {
+  margin-top: 20px;
+}
+
+#bugPicker p {
+  margin: 6px 0 0;
+}
+
+.bugs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.bug {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px;
+  border: 2px solid transparent;
+  border-radius: 14px;
+  background: #dcebc9;
+  color: inherit;
+  font: inherit;
+}
+
+button.bug {
+  cursor: pointer;
+}
+
+button.bug:hover,
+button.bug:focus-visible {
+  border-color: #1d6b2a;
+}
+
+#badBugs .bug {
+  background: #f3d9c6;
+}
+
+.bug canvas {
+  width: 88px;
+  height: 60px;
+}
+
+.bug .prey {
+  margin-top: 4px;
+  color: #4d5a42;
+}
+
+/* leave room for the back-home link */
+@media (max-width: 560px) {
+  #levelDisplay {
+    left: 10px;
+    transform: none;
+    padding: 10px 12px;
   }
-  to {
-    transform: translate(-50%, -50%) scale(1);
+
+  #levelDisplay #views button {
+    padding: 7px 8px;
+  }
+
+  .bugs {
+    grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+  }
+}
+
+/* A phone held sideways: the panels go to the corners, so the bug in the middle can be seen */
+@media (max-height: 500px) {
+  #levelDisplay {
+    left: 10px;
+    transform: none;
+    padding: 8px 12px;
+  }
+
+  #stagePanel {
+    left: 10px;
+    bottom: 10px;
+    transform: none;
+    width: 230px;
+    padding: 8px 12px;
   }
 }
 
