@@ -58,6 +58,8 @@
                 <button class="btn round" id="btn-start" title="Back to start (Home)" aria-label="Back to start">⏮</button>
                 <button class="btn round primary" id="btn-play" title="Play / pause (Space)" aria-label="Play">▶</button>
                 <div id="where"><b id="time">0:00 / 0:00</b><span id="place"></span></div>
+                <button class="btn" id="btn-mark" aria-pressed="false" title="Play only some measures: drag over them on the sheet">Mark</button>
+                <button class="btn" id="btn-loop" aria-pressed="false" title="Start again by itself at the end">Loop</button>
             </div>
             <div class="group">
                 <label>Tempo <input type="number" id="bpm" min="20" max="400" value="120"> BPM</label>
@@ -77,6 +79,7 @@
                     <button type="button" class="info" id="notes-info" aria-label="About the notes" aria-describedby="tip"><span>i</span></button>
                 </span>
                 <label><input type="checkbox" id="countin" checked> Count-in</label>
+                <label title="With Loop on, count one measure before starting again"><input type="checkbox" id="countloop"> Count each loop</label>
                 <label>Zoom <input type="range" id="zoom" min="40" max="200" value="100"></label>
             </div>
         </div>

@@ -34,6 +34,8 @@ let total = 0;
 let pos = 0; // seconds into the piece at 100% speed (negative while counting in)
 let playing = false;
 let loadId = 0;
+let marked = null; // the only measures to play: { a, b: first and last number, count: measures of the sheet }
+let marking = false; // the next drag marks measures, also with a finger
 
 /* ================= Loading ================= */
 
@@ -236,6 +238,7 @@ const loadPages = async (list, chosen, details) => {
   sources = list;
   pages = loaded;
   saveKey = key;
+  marked = null;
   const saved = readSaved(key, list.length);
   if (saved?.bpm) {
     $("bpm").value = saved.bpm;
@@ -982,7 +985,14 @@ const buildTimeline = () => {
   total = 0;
   let from = 0;
   const taken = new Set();
-  for (let k = 0; k < written.length; k++) {
+  const only = editing ? null : marked;
+  const first = only ? only.a - 1 : 0;
+  const last = only ? only.b : written.length;
+  for (let k = 0; k < first; k++) {
+    if (written[k].m.rs) from = k;
+    if (written[k].m.re) from = k + 1;
+  }
+  for (let k = first; k < last; k++) {
     const w = written[k];
     if (w.m.rs) from = k;
     if (w.m.v1) {
@@ -996,7 +1006,8 @@ const buildTimeline = () => {
     }
     timeline.push({ ...w, t: total });
     total += w.dur;
-    if (w.m.re && !taken.has(k)) {
+    // a repeat that goes back to before the marked measures isn't taken
+    if (w.m.re && !taken.has(k) && from >= first) {
       taken.add(k);
       k = from - 1;
     } else if (w.m.re) from = k + 1;
@@ -1035,11 +1046,44 @@ const anchor = () => {
   anchorTime = performance.now();
 };
 
+// Looping: what sounds is prepared slightly early, so the next lap is handed over before this one
+// ends. These say how many laps ahead of the cursor the clicks and the notes are.
+let looping = false;
+let clickLap = 0;
+let soundLap = 0;
+let lapCount = 0; // beats counted before each new lap
+
+const countOf = (e) => Math.max(1, Math.round(e.beats));
+const lapTime = () => total + lapCount * timeline[0].spb;
+const setLapCount = () => (lapCount = $("countloop").checked && timeline.length ? countOf(timeline[0]) : 0);
+
+const nextLap = () => {
+  if (!looping || now() < total) return;
+  const laps = Math.floor((now() - total) / lapTime()) + 1;
+  anchorPos -= laps * lapTime(); // below 0 while counting
+  clickLap -= laps;
+  soundLap -= laps;
+  // what was left of older laps is too late to sound
+  if (clickLap < 0) [clickLap, nextClick] = [-1, clicks.length];
+  if (soundLap < 0) [soundLap, nextSound] = [-1, sounds.length];
+  songStart = 0;
+  setLapCount();
+};
+
+const songClicks = () =>
+  timeline.flatMap((e) => {
+    const beats = [];
+    for (let b = 0; b < e.beats - 1e-6; b++) beats.push({ t: e.t + b * e.spb, strong: b === 0 });
+    return beats;
+  });
+
+const countClicks = (countFrom, spb, count) =>
+  Array.from({ length: count }, (_, b) => ({ t: countFrom - (count - b) * spb, strong: !b, countIn: true }));
+
 const buildClicks = (countFrom, spb, count) => {
-  clicks = [];
-  for (let b = count; b > 0; b--) clicks.push({ t: countFrom - b * spb, strong: b === count, countIn: true });
-  for (const e of timeline)
-    for (let b = 0; b < e.beats - 1e-6; b++) clicks.push({ t: e.t + b * e.spb, strong: b === 0 });
+  clicks = [...countClicks(countFrom, spb, count), ...songClicks()];
+  clickLap = 0;
+  setLapCount();
   nextClick = clicks.findIndex((c) => c.t >= pos - 0.02);
   if (nextClick < 0) nextClick = clicks.length;
 };
@@ -1104,6 +1148,7 @@ const silence = () => {
 
 const restartSounds = () => {
   silence();
+  soundLap = 0;
   const from = Math.max(pos, songStart) - 0.02;
   nextSound = sounds.findIndex((s) => s.t >= from);
   if (nextSound < 0) nextSound = sounds.length;
@@ -1145,9 +1190,16 @@ const playNote = (midi, at, dur) => {
 
 const scheduleSounds = () => {
   const t = now();
-  while (nextSound < sounds.length && (sounds[nextSound].t - t) / speed() < 0.15) {
-    const s = sounds[nextSound++];
-    const delay = (s.t - t) / speed();
+  while (sounds.length) {
+    if (nextSound >= sounds.length) {
+      if (!looping || soundLap > 0) break;
+      nextSound = 0;
+      soundLap++;
+    }
+    const s = sounds[nextSound];
+    const delay = (s.t + soundLap * lapTime() - t) / speed();
+    if (delay >= 0.15 || (soundLap > 0 && !looping)) break;
+    nextSound++;
     if (delay > -0.05) playNote(s.midi, audio.currentTime + Math.max(0, delay), s.dur / speed());
   }
 };
@@ -1155,14 +1207,24 @@ const scheduleSounds = () => {
 // clicks are handed to the audio clock slightly early so they are never late
 const scheduleClicks = () => {
   const t = now();
-  while (nextClick < clicks.length && (clicks[nextClick].t - t) / speed() < 0.15) {
-    const c = clicks[nextClick++];
-    const delay = (c.t - t) / speed();
+  while (clicks.length) {
+    if (nextClick >= clicks.length) {
+      if (!looping || clickLap > 0) break;
+      clicks = [...countClicks(0, timeline[0].spb, lapCount), ...songClicks()];
+      nextClick = 0;
+      clickLap++;
+    }
+    const c = clicks[nextClick];
+    const delay = (c.t + clickLap * lapTime() - t) / speed();
+    if (delay >= 0.15 || (clickLap > 0 && !looping)) break;
+    nextClick++;
     if (delay < -0.05 || !(c.countIn || $("metro").checked)) continue;
     const at = audio.currentTime + Math.max(0, delay);
     const osc = audio.createOscillator();
     const gain = audio.createGain();
-    osc.frequency.value = c.strong ? 1500 : 1000;
+    // the count is a softer, lower knock, so it isn't taken for the music
+    if (c.countIn) osc.type = "triangle";
+    osc.frequency.value = c.countIn ? (c.strong ? 1000 : 750) : c.strong ? 1500 : 1000;
     gain.gain.setValueAtTime(c.strong ? 0.35 : 0.2, at);
     gain.gain.exponentialRampToValueAtTime(0.001, at + 0.05);
     osc.connect(gain).connect(audio.destination);
@@ -1183,7 +1245,7 @@ const play = () => {
   audio.resume();
   songStart = pos;
   const e = entryAt(pos);
-  const count = $("countin").checked ? Math.max(1, Math.round(e.beats)) : 0;
+  const count = $("countin").checked ? countOf(e) : 0;
   pos -= count * e.spb;
   buildClicks(songStart, e.spb, count);
   // skip music clicks that would fall inside the count-in
@@ -1194,6 +1256,7 @@ const play = () => {
   document.body.classList.add("playing");
   restartSounds();
   const schedule = () => {
+    nextLap();
     scheduleClicks();
     scheduleSounds();
   };
@@ -1226,6 +1289,7 @@ const pause = () => {
 
 const frame = () => {
   if (!playing) return;
+  nextLap();
   pos = now();
   if (pos >= total) {
     pos = total;
@@ -1285,10 +1349,11 @@ const showPosition = () => {
     return;
   }
   if (counting) {
-    const count = Math.max(1, Math.round(e.beats));
+    const count = countOf(e);
     $("count").textContent = clamp(count - Math.ceil((songStart - pos) / e.spb - 1e-6) + 1, 1, count);
   }
-  $("place").textContent = `Measure ${e.n} of ${countMeasures()} · page ${pages[e.p].num} of ${sources.length}`;
+  const which = marked ? `${e.n} · marked ${marked.a}${marked.b > marked.a ? "–" + marked.b : ""}` : `${e.n} of ${countMeasures()}`;
+  $("place").textContent = `Measure ${which} · page ${pages[e.p].num} of ${sources.length}`;
 
   const row = pages[e.p].rows[e.r];
   const x = cursorAt(e, row, clamp((t - e.t) / e.dur, 0, 1));
@@ -1334,15 +1399,16 @@ const drawPage = (p) => {
   const { overlay, rows } = pages[p];
   overlay.innerHTML = "";
   overlay.className = "overlay tool-" + (editing ? tool : "none");
-  const numbers = new Map(timeline.map((e) => [`${e.p}-${e.r}-${e.i}`, e.n]));
+  let n = pages.slice(0, p).reduce((sum, page) => sum + page.rows.reduce((k, row) => k + row.m.length, 0), 0);
   rows.forEach((row, r) => {
     const height = row.bottom - row.top;
     row.m.forEach((m, i) => {
       const box = { left: row.bars[i], top: row.top, width: row.bars[i + 1] - row.bars[i], height };
       const el = div("measure", box, overlay);
       el.dataset.m = r + "-" + i;
+      el.dataset.n = ++n;
       if (!editing) return;
-      const notes = [numbers.get(`${p}-${r}-${i}`)];
+      const notes = [n];
       if (m.rs) notes.push("|:");
       if (m.beats) notes.push(m.beats + " beats" + (m.only ? "" : " →"));
       if (m.bpm) notes.push("♩=" + m.bpm);
@@ -1365,12 +1431,139 @@ const refresh = () => {
   buildTimeline();
   shownMeasure = null;
   pages.forEach((_, p) => drawPage(p));
+  showMarked(editing ? null : marked);
   showPosition();
 };
 
 const changed = () => {
+  if (marked && marked.count !== countMeasures()) marked = null; // the numbers moved
   refresh();
   save();
+};
+
+/* ================= Marking measures to play only those ================= */
+
+const showMarked = (range) => {
+  for (const { overlay } of pages)
+    for (const el of overlay.querySelectorAll(".measure"))
+      el.classList.toggle("marked", Boolean(range) && el.dataset.n >= range.a && el.dataset.n <= range.b);
+  document.body.classList.toggle("marking", marking);
+  $("btn-mark").textContent = marking ? "Cancel" : marked ? "Unmark" : "Mark";
+  $("btn-mark").setAttribute("aria-pressed", marking || Boolean(marked));
+};
+
+// Rebuilds the playing order with other measures in it, staying at the same one if it's still there.
+const keepPlace = (change) => {
+  const e = entryAt(Math.max(pos, 0));
+  const part = e ? clamp((pos - e.t) / e.dur, 0, 1) : 0;
+  change();
+  const same = e && timeline.find((t) => t.n === e.n);
+  pos = same ? same.t + part * same.dur : 0;
+  showPosition();
+};
+
+const setMarked = (range) => {
+  pause();
+  marking = false;
+  $("toast").classList.add("hidden");
+  if (range) {
+    marked = { ...range, count: countMeasures() };
+    pos = 0;
+    refresh();
+  } else
+    keepPlace(() => {
+      marked = null;
+      refresh();
+    });
+};
+
+const setMarking = (on) => {
+  if (on && editing) setEditing(false);
+  if (on && !timeline.length) return toast("There are no measures to mark yet.");
+  if (on) pause();
+  marking = on;
+  showMarked(marked);
+  if (on) toast("Drag over the measures you want to play.", true);
+  else $("toast").classList.add("hidden");
+};
+
+$("btn-mark").onclick = () => (marking ? setMarking(false) : marked ? setMarked(null) : setMarking(true));
+
+// number of the measure closest to a point of the screen
+const measureNear = (cx, cy) => {
+  let best = null;
+  let before = 0;
+  for (const { overlay, rows } of pages) {
+    const box = overlay.getBoundingClientRect();
+    for (const row of rows) {
+      const far = Math.max(box.top + row.top * box.height - cy, cy - box.top - row.bottom * box.height, 0);
+      if (!best || far < best.far) {
+        const x = (cx - box.left) / box.width;
+        const i = row.bars.slice(1).findIndex((bar) => x < bar);
+        best = { far, n: before + (i < 0 ? row.m.length : i + 1) };
+      }
+      before += row.m.length;
+    }
+  }
+  return best?.n;
+};
+
+// Like selecting text: from the measure where the drag starts to the one where it ends,
+// on any row or page. With a finger only after pressing "Mark", as it scrolls the sheet.
+const listenMarks = (ov) => {
+  let drag = null;
+  let skipClick = false;
+
+  const update = () => {
+    const n = measureNear(drag.x, drag.y);
+    drag.range = { a: Math.min(n, drag.n), b: Math.max(n, drag.n) };
+    showMarked(drag.range);
+  };
+  // the sheet scrolls while the drag is held near its top or bottom
+  const follow = () => {
+    if (!drag?.range) return;
+    const box = $("stage").getBoundingClientRect();
+    const by = Math.min(drag.y - box.top - 50, 0) || Math.max(drag.y - box.bottom + 50, 0);
+    if (by) {
+      $("stage").scrollTop += clamp(by / 4, -14, 14);
+      update();
+    }
+    requestAnimationFrame(follow);
+  };
+  const begin = (e) => {
+    ov.setPointerCapture(e.pointerId);
+    update();
+    requestAnimationFrame(follow);
+  };
+
+  ov.addEventListener("pointerdown", (e) => {
+    skipClick = false;
+    if (drag || editing || e.button || !(marking || e.pointerType === "mouse")) return;
+    const n = measureNear(e.clientX, e.clientY);
+    if (!n) return;
+    drag = { id: e.pointerId, n, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY };
+    if (marking) begin(e);
+  });
+  ov.addEventListener("pointermove", (e) => {
+    if (drag?.id !== e.pointerId) return;
+    drag.x = e.clientX;
+    drag.y = e.clientY;
+    if (drag.range) update();
+    else if (Math.hypot(drag.x - drag.x0, drag.y - drag.y0) > 10) begin(e);
+  });
+  const finish = (e) => {
+    if (drag?.id !== e.pointerId) return;
+    const { range } = drag;
+    drag = null;
+    if (!range) return;
+    skipClick = true;
+    if (e.type === "pointerup") setMarked(range);
+    else showMarked(marked);
+  };
+  ov.addEventListener("pointerup", finish);
+  ov.addEventListener("pointercancel", finish);
+  // the end of a drag isn't a click on a measure
+  ov.addEventListener("click", (e) => skipClick && e.stopImmediatePropagation(), true);
 };
 
 /* ================= Fixing measures ================= */
@@ -1391,7 +1584,14 @@ const setTool = (name) => {
 
 const setEditing = (on) => {
   if (on) pause();
+  if (marked && on !== editing) return keepPlace(() => switchEditing(on));
+  switchEditing(on);
+};
+
+const switchEditing = (on) => {
   editing = on;
+  if (marking) $("toast").classList.add("hidden");
+  marking = false;
   document.body.classList.toggle("editing", on);
   $("editbar").classList.toggle("hidden", !on);
   $("btn-edit").classList.toggle("active", on);
@@ -1428,6 +1628,7 @@ const removeBar = (p, r, i) => {
 
 const listenPage = (page, p) => {
   const ov = page.overlay;
+  listenMarks(ov);
   let drag = null;
   const at = (e) => {
     const b = ov.getBoundingClientRect();
@@ -1502,6 +1703,7 @@ const listenPage = (page, p) => {
     if (!editing) {
       const entry = timeline.find((t) => t.p === p && t.r === r && t.i === i);
       if (entry) seek(entry.t);
+      else if (marked) toast('Only the marked measures play. Press "Unmark" to play them all.');
     } else if (tool === "bar") {
       const row = page.rows[r];
       const { x } = at(e);
@@ -1639,6 +1841,7 @@ $("btn-home").onclick = () => {
   closeSources(sources);
   sources = [];
   pages = [];
+  marked = null;
   saveKey = "";
   pos = 0;
   setEditing(false);
@@ -1665,7 +1868,21 @@ $("btn-detect").onclick = () => {
 $("btn-play").onclick = () => (playing ? pause() : play());
 $("btn-start").onclick = () => {
   seek(0);
-  $("stage").scrollTo({ top: 0, behavior: "smooth" });
+  if (marked && !editing) showRow(timeline[0], "smooth");
+  else $("stage").scrollTo({ top: 0, behavior: "smooth" });
+};
+$("btn-loop").onclick = () => {
+  looping = !looping;
+  $("btn-loop").classList.toggle("active", looping);
+  $("btn-loop").setAttribute("aria-pressed", looping);
+};
+$("countloop").onchange = () => {
+  if (!playing) return;
+  // the next lap may be prepared already: undo it, unless it has begun to sound. Then it changes one lap later.
+  if ((clickLap > 0 && nextClick) || (soundLap > 0 && nextSound)) return;
+  if (clickLap > 0) [clickLap, nextClick] = [0, clicks.length];
+  if (soundLap > 0) [soundLap, nextSound] = [0, sounds.length];
+  setLapCount();
 };
 $("seek").oninput = (e) => seek(parseFloat(e.target.value));
 
