@@ -13,6 +13,17 @@ const PAGE_W = 1600; // px every page is rendered and analysed at
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
+// corrections saved under the app's first name move to the new one
+try {
+  for (const old of Object.keys(localStorage).filter((k) => /^sheetplay[:-]/.test(k))) {
+    const key = old.replace("sheetplay", "sheethelper");
+    if (localStorage.getItem(key) === null) localStorage.setItem(key, localStorage.getItem(old));
+    localStorage.removeItem(old);
+  }
+} catch {
+  // storage full or blocked: nothing to move
+}
+
 let pages = []; // { canvas, overlay, rows: [{ top, bottom, bars: [x…], m: [{…}] }] }
 let saveKey = "";
 let editing = false;
@@ -119,7 +130,7 @@ const openFiles = async (list) => {
   if (id !== loadId) return;
 
   pages = loaded;
-  saveKey = "sheetplay:" + files.map((f) => f.name + "|" + f.size).join(";");
+  saveKey = "sheethelper:" + files.map((f) => f.name + "|" + f.size).join(";");
   const saved = readSaved();
   if (saved) {
     $("bpm").value = saved.bpm;
@@ -1214,7 +1225,7 @@ const setTablet = (on) => {
 };
 const wantsTablet = () => {
   try {
-    const saved = localStorage.getItem("sheetplay-tablet");
+    const saved = localStorage.getItem("sheethelper-tablet");
     if (saved) return saved === "on";
   } catch {
     // storage blocked: go by the screen
@@ -1229,7 +1240,7 @@ $("btn-tablet").onclick = () => {
   setTablet(on);
   if (!on && document.fullscreenElement) document.exitFullscreen();
   try {
-    localStorage.setItem("sheetplay-tablet", on ? "on" : "off");
+    localStorage.setItem("sheethelper-tablet", on ? "on" : "off");
   } catch {
     // it just won't be remembered
   }

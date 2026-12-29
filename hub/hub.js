@@ -3,7 +3,7 @@
 const apps = [
   {
     name: "Sheet Helper",
-    ref: "sheetplay/sheetplay.html",
+    ref: "sheethelper/sheethelper.html",
     text: "Open piano sheet music and follow it in time with a moving cursor",
     icon: "🎹",
     color: "#ff6f91",
