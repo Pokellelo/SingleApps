@@ -1,10 +1,11 @@
 // The garden: every bulb goes through STAGES over and over, and each time it
 // finishes it leaves a smaller bulb at its side. The drawing is in plant.js, the
-// side view in underground.js, the rain in weather.js, and the insects in bugs.js,
-// pests.js, bugs3d.js and pov.js.
+// side view in underground.js, the rain in weather.js, the shovel in shovel.js, the
+// table to clean the bulbs in cleaning.js, and the insects in bugs.js, pests.js,
+// bugs3d.js and pov.js.
 
 const SAVE_KEY = "allium-save";
-const MAX_PLANTS = 90; // the garden is full, the counter keeps growing
+const MAX_PLANTS = 90; // the garden is full, new bulbs are lost
 const OFFSET_SIZE = 0.42; // a new bulb, compared to a grown one
 const GROWTH_PER_CYCLE = 0.3;
 const MUTATION_CHANCE = 0.3; // an offset with another flower color
@@ -29,7 +30,9 @@ const BLOOM_STAGE = 5;
 const SPLIT_STAGE = 7;
 
 const field = document.getElementById("field");
-const countD = document.getElementById("count");
+const flowersD = document.getElementById("flowers");
+const flowersWordD = document.getElementById("flowersWord");
+const bulbSizeD = document.getElementById("bulbSize");
 const bloomingD = document.getElementById("blooming");
 const viewButtons = [...document.querySelectorAll("#views button")];
 const pestsD = document.getElementById("pests");
@@ -42,9 +45,9 @@ const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 let plants = [];
 let drops = [];
-let count = 1;
+let flowers = 0; // that have opened, since the beginning
 let selected = null; // the plant shown in the bottom panel
-let view = "aerial"; // aerial, under or pov
+let view = "aerial"; // aerial, under, pov or clean
 let watered = false; // the hints go away once they are followed
 let squashed = false;
 let turned = false;
@@ -94,12 +97,12 @@ const freeAngle = (p) => {
   return best;
 };
 
-const releaseOffset = (p) => {
+// moreRoom: when its mother goes away
+const releaseOffset = (p, moreRoom = false) => {
   const shape = plantShape(p);
   const { x, y } = offsetShape(p, shape);
   const rowX = p.rowX + offsetShape(p, shape, 0).x - p.x;
-  count++;
-  if (plants.length < MAX_PLANTS) {
+  if (plants.length < MAX_PLANTS || moreRoom) {
     const mutates = Math.random() < MUTATION_CHANCE;
     // next to its mother, the underground view follows this order
     plants.splice(
@@ -113,8 +116,8 @@ const releaseOffset = (p) => {
         color: mutates ? randomColor() : p.color,
       }),
     );
+    if (!moreRoom) floatAt({ x, y, rowX }, "🌱 New bulb");
   }
-  floatAt({ x, y, rowX }, "+1 🧅");
 };
 
 // Without health it dries and sinks, see plantShape(), then it is removed
@@ -128,13 +131,11 @@ const removePlant = (p) => {
   const index = plants.indexOf(p);
   plants.splice(index, 1);
   freePlantMeshes(p);
-  count--;
   if (!plants.length) {
     // the garden starts again, somewhere else
     const side = Math.random() < 0.5 ? -1.6 : 1.6;
     plants.push(createPlant({ x: p.x + side, y: p.y, size: 0.7, color: randomColor() }));
     layoutRow(plants, 0);
-    count = Math.max(1, count);
     floatAt(plants[0], "🌱 A new bulb");
   }
   if (selected === p) selected = plants[Math.min(index, plants.length - 1)];
@@ -164,6 +165,10 @@ const growPlant = (p, dt) => {
   p.growth = Math.min(stage + 1, p.growth + step);
   if (stage >= 3 && stage < 6) p.size = Math.min(1, p.size + (GROWTH_PER_CYCLE / 3) * step);
 
+  if (stage < BLOOM_STAGE && p.growth === BLOOM_STAGE) {
+    flowers++;
+    floatAt(p, "+1 flower");
+  }
   if (p.growth === SPLIT_STAGE) p.splitAngle = freeAngle(p);
   if (p.growth === STAGES.length) {
     releaseOffset(p);
@@ -256,26 +261,46 @@ const plantAt = (x, y) => {
   return best;
 };
 
+// What a tap on a plant does, with or without the shovel
+const usePlant = (p) => (shovelOn ? digUp(p) : waterPlant(p));
+
 let drag = null; // scrolls the underground view, turns the aerial one
 canvas.addEventListener("pointerdown", (e) => {
   if (player) {
     povPointer = [e.clientX, e.clientY];
     return;
   }
+  if (view === "clean") {
+    table.byKeys = false;
+    tableDown([e.clientX, e.clientY]);
+    return;
+  }
   drag = { x: e.clientX, y: e.clientY, pan: rowPan, ...orbit, moved: false };
 });
-window.addEventListener("pointerup", () => {
+window.addEventListener("pointerup", (e) => {
   povPointer = null;
+  tableUp(e.pointerType !== "mouse");
   if (drag && !drag.moved) drag = null; // a moved one is cleared by its click
 });
 window.addEventListener("pointercancel", () => {
   povPointer = null;
+  tableUp(true);
   drag = null;
 });
 canvas.addEventListener("pointermove", (e) => {
   if (player) {
     if (povPointer) povPointer = [e.clientX, e.clientY];
     canvas.style.cursor = "crosshair";
+    return;
+  }
+  if (view === "clean") {
+    // browsers also send this when the mouse is still
+    if (table.byKeys && !e.movementX && !e.movementY) return;
+    if (table.byKeys) tableUp();
+    table.byKeys = false;
+    tableMove([e.clientX, e.clientY]);
+    const tool = table.tool || toolAt(onBulb(table.pointer));
+    canvas.style.cursor = tool === "hand" ? (table.pull ? "grabbing" : "grab") : tool ? "none" : "default";
     return;
   }
   if (drag && e.buttons) {
@@ -295,7 +320,8 @@ canvas.addEventListener("pointermove", (e) => {
     }
   }
   const { clientX: x, clientY: y } = e;
-  canvas.style.cursor = pestAt(x, y) || plantAt(x, y) ? "pointer" : "grab";
+  if (shovelOn) canvas.style.cursor = SHOVEL_CURSOR;
+  else canvas.style.cursor = pestAt(x, y) || plantAt(x, y) ? "pointer" : "grab";
 });
 canvas.addEventListener("wheel", (e) => {
   rowPan += (e.deltaX + e.deltaY) / camera.scale;
@@ -304,7 +330,7 @@ canvas.addEventListener("wheel", (e) => {
 canvas.addEventListener("click", (e) => {
   const moved = drag && drag.moved;
   drag = null;
-  if (moved || view === "pov") return;
+  if (moved || view === "pov" || view === "clean") return;
   const pest = pestAt(e.clientX, e.clientY);
   if (pest) {
     if (hitPest(pest)) {
@@ -314,15 +340,20 @@ canvas.addEventListener("click", (e) => {
     return;
   }
   const p = plantAt(e.clientX, e.clientY);
-  if (p) waterPlant(p);
+  if (p) usePlant(p);
 });
 
 canvas.addEventListener("keydown", (e) => {
   if (view === "pov") return;
+  if (view === "clean") {
+    if (e.key === "Escape") setView("aerial"); // the other keys are in cleaning.js
+    return;
+  }
   if (e.key === " " || e.key === "Enter") {
     e.preventDefault();
-    waterPlant(selected);
+    if (!selected.dying) usePlant(selected);
   }
+  if (e.key === "Escape") holdShovel(false);
   const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
   if (step) {
     selected = plants[clamp(plants.indexOf(selected) + step, 0, plants.length - 1)];
@@ -356,6 +387,7 @@ const setText = (element, text) => {
 
 // Over a plant, in the view that is shown
 const floatAt = ({ x, y, rowX }, text) => {
+  if (view === "clean") return; // the garden is not on the screen
   let at;
   if (player) at = povProject([x, y, player.z < 0 ? -BULB_DEPTH : 1]);
   else at = isSideView() ? project(rowX, 0, -BULB_DEPTH) : project(x, y, 0.4);
@@ -363,11 +395,21 @@ const floatAt = ({ x, y, rowX }, text) => {
 };
 
 const updateDisplay = () => {
-  setText(countD, count);
+  setText(flowersD, flowers);
+  setText(flowersWordD, flowers === 1 ? "flower" : "flowers");
+  updateShovelPanel();
+  updateTablePanel();
   rainD.hidden = rain.amount < 0.05;
   setText(daytimeD, daytime.night > 0.5 ? "🌙" : "☀️");
-  stageStepsD.hidden = player !== null;
+  stageStepsD.hidden = player !== null || shovelOn || view === "clean";
   setText(bloomingD, plants.filter((p) => Math.floor(p.growth) === BLOOM_STAGE).length);
+  if (view === "clean") {
+    const [title, words] = tableTitle();
+    setText(stageNameD, title);
+    setText(bulbSizeD, words);
+    return;
+  }
+  setText(bulbSizeD, player || selected.dying ? "" : `${bulbSize(selected).name} bulb · ${bulbCm(selected).toFixed(1)} cm`);
   if (player) {
     setText(stageNameD, `${player.kind.name} · ${player.eaten} eaten`);
     return;
@@ -389,17 +431,22 @@ const updateHint = () => {
   setText(pestsD, alive.length ? `🐛 ${alive.length}` : "");
   let hint = "";
   if (player) hint = povHint();
+  else if (view === "clean") hint = tableHint();
+  else if (shovelOn) hint = bulbTotal() ? "Bulbs are fattest after flowering" : "Tap a plant to dig up its bulb";
   else if (alive.length && !squashed)
     hint = view === "under" || alive.some((a) => a.kind.zone === "top")
       ? "Tap a pest a few times before it kills the plant"
       : "Pests are after the bulbs! Look underground";
   else if (!watered) hint = "Tap a plant to water it and it grows faster";
   else if (!turned && view === "aerial") hint = "Drag to turn around the garden";
+  else if (dirtyBulbs.length && dirtyBulbs.length === bulbTotal()) hint = "Tap the dirty bulbs counter to clean them";
+  else if (!bulbTotal() && plants.length > 2) hint = "Take the shovel to dig up some bulbs";
   setText(hintD, hint);
 };
 
 const setView = (next) => {
   view = next;
+  if (view !== "clean") stopCombo();
   for (const b of viewButtons) b.classList.toggle("active", b.dataset.view === view);
   stopPov();
   if (isSideView()) {
@@ -407,11 +454,17 @@ const setView = (next) => {
     const eating = alivePests().find((a) => a.eating);
     if (eating) selected = eating.target;
     rowPan = selected.rowX;
+  } else if (view === "clean") {
+    startSound(); // opened with a click or a key, so the browser allows it
+    openTable();
+    canvas.focus(); // for the arrows and space
   } else {
     updateCamera(plants, 1);
   }
 };
 for (const b of viewButtons) b.addEventListener("click", () => setView(b.dataset.view));
+document.getElementById("btn-dirty").addEventListener("click", () => setView("clean"));
+gardenB.addEventListener("click", () => setView("aerial"));
 
 /* ---------- Save ---------- */
 
@@ -419,7 +472,9 @@ const save = () => {
   const round = (v) => Math.round(v * 1000) / 1000;
   const alive = plants.filter((p) => !p.dying);
   const data = {
-    count,
+    flowers,
+    bulbs: bulbBox,
+    dirty: dirtyBulbs.map((b) => ({ ...b, seed: Math.round(b.seed * 10000) / 10000 })),
     clock: round(daytime.clock),
     selected: alive.indexOf(selected),
     plants: alive.map((p) => ({
@@ -442,12 +497,14 @@ const save = () => {
 
 const newGarden = () => {
   plants = [createPlant({ size: 0.85, color: randomColor() })];
-  count = 1;
+  flowers = 0;
+  bulbBox = emptyBox();
+  dirtyBulbs = [];
 };
 
 // Saves from the emoji version were only the number of alliums
 const gardenFromCount = (total) => {
-  count = total;
+  flowers = total;
   plants = [];
   for (let i = 0; i < Math.min(total, MAX_PLANTS); i++) {
     const a = i * 2.39996;
@@ -475,7 +532,13 @@ const load = () => {
         // a finished cycle can only come from rounding
         createPlant({ ...p, growth: clamp(p.growth, 0, STAGES.length - 0.001) }),
       );
-      count = data.count;
+      // older saves counted the plants: each one after the first came from a
+      // flower, and the ones that have bloomed since then
+      flowers = data.flowers ?? Math.max(0, (data.count || 1) - 1) + plants.filter((p) => p.growth >= BLOOM_STAGE).length;
+      for (const { id } of BULB_SIZES) bulbBox[id] = (data.bulbs && data.bulbs[id]) || 0;
+      // the bulbs from before they had to be cleaned are all dirty
+      dirtyBulbs = data.dirty || BULB_SIZES.flatMap(({ id, from }) =>
+        Array.from({ length: bulbBox[id] }, () => makeDirty(Math.max(2.8, from + 0.4))));
       if (data.clock >= 0 && data.clock <= 1) daytime.clock = data.clock;
       selected = plants[data.selected];
     }
@@ -487,11 +550,14 @@ const resetGame = () => {
   newGarden();
   selected = plants[0];
   drops = [];
+  digs = [];
+  holdShovel(false);
   clearPests();
   stopRain();
   daytime.clock = MORNING;
   stopPov();
   watered = squashed = turned = false;
+  if (view === "clean") openTable();
   save();
 };
 
@@ -515,9 +581,13 @@ const frame = (now) => {
   updatePests(dt);
   updatePlayer(dt);
   updateDrops(dt);
+  updateDigs(dt);
+  if (view === "clean") updateTable(dt);
   if (player) {
     watchSpeed(dt);
     drawPov(dt);
+  } else if (view === "clean") {
+    drawTable(time);
   } else if (isSideView()) {
     updateRowCamera(plants);
     drawUnderground(plants, drops, selected, time);

@@ -68,10 +68,10 @@ const inDaylight = (color) =>
 const dayTint = () => mix(mix([255, 255, 255], [255, 226, 196], clearGlow()), [104, 122, 188], daytime.night);
 
 // The light of the hour over the top `height` px of what is already drawn
-const drawDayTint = (height) => {
+const drawDayTint = (height, strength = 1) => {
   if (daytime.night < 0.01 && daytime.glow < 0.01) return;
   ctx.globalCompositeOperation = "multiply";
-  ctx.fillStyle = css(dayTint());
+  ctx.fillStyle = css(mix([255, 255, 255], dayTint(), strength));
   ctx.fillRect(0, 0, viewW, height);
   ctx.globalCompositeOperation = "source-over";
 };

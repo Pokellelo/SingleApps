@@ -689,6 +689,7 @@ const drawGarden = (plants, drops, selected, time) => {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.lineJoin = "round";
   drawGround();
+  drawHoles();
 
   const parts = []; // [depth, draw]
   const add = (depth, draw) => parts.push([depth, draw]);
@@ -738,7 +739,9 @@ const drawGarden = (plants, drops, selected, time) => {
 
   parts.sort((a, b) => a[0] - b[0]);
   for (const part of parts) part[1]();
+  drawDigs(time);
   pests.forEach(drawPest);
   drawDayTint(viewH);
   drawAerialRain(time);
+  drawSizeTags(plants);
 };

@@ -360,6 +360,7 @@ const drawUnderground = (plants, drops, selected, time) => {
   drawSoil(ground, time);
   visible.forEach(drawWetSoil);
   tunnels.forEach(drawTunnel);
+  drawHoles();
   drawPonds(time);
   drawDepthLines();
 
@@ -386,6 +387,7 @@ const drawUnderground = (plants, drops, selected, time) => {
     const alpha = d.z > 0 ? 0.9 : 0.9 * clamp((d.z - SOAK_DEPTH) / 0.8);
     drawDrop(...project(d.plant.rowX + d.dx, 0, d.z), alpha);
   }
+  drawDigs(time);
   pests.forEach(drawPest);
   drawDayTint(ground + 0.07 * camera.scale);
   drawMoonLight(ground);
@@ -393,6 +395,7 @@ const drawUnderground = (plants, drops, selected, time) => {
     if (!p.dying) drawHealthBar(p.health, ...project(p.rowX, 0, -0.24), 0.7 * camera.scale);
   });
   drawRainLines(ground, time);
+  drawSizeTags(visible);
 
   // mark of the plant shown in the bottom panel
   if (plants.length > 1) {
