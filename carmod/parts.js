@@ -556,6 +556,30 @@ const buildParts = (skin, c, b, info, bins) => {
   const ends = (z, x, y, chord, h, group = W) => {
     for (const s of [-1, 1]) bins.add(group, "wing", plate([[x + 0.03, y - h * 0.45], [x + 0.03, y + h * 0.4], [x - chord - 0.02, y + h * 0.65], [x - chord - 0.02, y - h * 0.35]], 0.007, s * z, 0.002));
   };
+  // The tail goes to the front at the corners. grip: how far to the side a wing can
+  // stand on the trunk. backAt: where the car ends there
+  let grip = wide - 0.03;
+  while (grip > 0.38 && edgeAt(grip)[0] - xe > 0.1) grip -= 0.01;
+  const backAt = (z) => edgeAt(Math.min(Math.abs(z), grip))[0];
+  // A leg from the trunk to a wing: its foot is all over the car and follows it
+  const leg = (z, l, xTop, yTop, lTop) => {
+    const xFoot = edgeAt(Math.abs(z) + 0.02)[0] + 0.03 + l;
+    const list = [];
+    for (let i = 0; i <= 6; i++) {
+      const k = i / 6;
+      const long = mix(l, lTop, k);
+      const x = mix(xFoot, xTop, k);
+      const t = mix(0.024, 0.018, k);
+      list.push(Array.from({ length: 12 }, (_, j) => {
+        const a = (j / 12) * Math.PI * 2;
+        const u = (1 - Math.cos(a)) / 2;
+        const xx = x - u * long;
+        const zz = z + Math.sin(a) * t * (1 - u * 0.5);
+        return [xx, mix(deck(xx, zz) - 0.012, yTop, k), zz];
+      }));
+    }
+    bins.add(W, "wing", loft(list, { smooth: true }));
+  };
   const wings = {
     lip: () => bins.add(W, "wing", across(wide * 0.97, (x, y, k) => {
       const h = 0.032 * (1 - k ** 8);
@@ -583,31 +607,23 @@ const buildParts = (skin, c, b, info, bins) => {
     },
     pedestal: () => {
       const y = ye + 0.19;
-      const x = xe + 0.17;
-      const w = wide + 0.04;
-      bins.add(W, "wing", wingAcross(w * 2, (z) => [x - 0.03 * (z / w) ** 2 * -1, y - 0.012 * (z / w) ** 2], 0.2, 0.1, 26, 1.25));
-      for (const s of [-1, 1]) {
-        const z = s * (w - 0.05);
-        const yy = deck(x - 0.08, z * 0.93);
-        bins.add(W, "wing", loft([0, 0.5, 1].map((k) => {
-          const l = mix(0.24, 0.17, k);
-          const xx = mix(x + 0.02, x - 0.005, k);
-          const t = mix(0.024, 0.018, k);
-          const zz = mix(z * 0.96, z, k);
-          return [[xx, mix(yy - 0.03, y, k), zz], [xx - l * 0.4, mix(yy - 0.03, y + 0.01, k), zz + t], [xx - l, mix(yy - 0.03, y + 0.012, k), zz], [xx - l * 0.4, mix(yy - 0.03, y + 0.01, k), zz - t]];
-        }), { smooth: true }));
-      }
+      const w = grip + 0.05;
+      // it follows the curve of the tail
+      const front = (z) => backAt(z) * 0.75 + xe * 0.25 + 0.19;
+      bins.add(W, "wing", wingAcross(w * 2, (z) => [front(z), y - 0.012 * (z / w) ** 2], 0.2, 0.1, 26, 1.25));
+      for (const s of [-1, 1]) leg(s * grip, 0.22, front(grip) - 0.01, y + 0.008, 0.165);
     },
     hoop: () => {
       // the tall one of the Supra: one piece that turns down at the sides
-      const w = wide + 0.03;
+      const w = grip + 0.012;
+      const foot = backAt(grip) + 0.03 + 0.24;
+      const base = deck(foot - 0.12, grip) - 0.012;
       const list = [];
       const path = [];
       for (let i = 0; i <= 44; i++) {
         const a = mix(-1, 1, i / 44);
         const e = Math.abs(a);
         const z = Math.sign(a) * w * (e < 0.72 ? (e / 0.72) * 0.94 : 0.94 + 0.06 * Math.sin(((e - 0.72) / 0.28) * 2.2));
-        const base = deck(xe + 0.12, w * 0.9) - 0.01;
         const y = e < 0.72 ? ye + 0.215 - 0.02 * (e / 0.72) ** 2 : mix(ye + 0.195, base, ease(0, 1, (e - 0.72) / 0.28) * 0.5 + ((e - 0.72) / 0.28) * 0.5);
         path.push([z, y, e]);
       }
@@ -617,19 +633,23 @@ const buildParts = (skin, c, b, info, bins) => {
         const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
         const [nz, ny] = [-(q[1] - p[1]) / l, (q[0] - p[0]) / l];
         const chord = mix(0.17, 0.24, ease(0.72, 1, e));
-        const x = xe + 0.13 + 0.05 * ease(0.7, 1, e);
-        list.push(FOIL.map(([u, v]) => [x - u * chord, y + v * chord * 1.2 * ny + u * 0.02 * (1 - ease(0.7, 0.9, e)), z + v * chord * 1.2 * nz]));
+        const x = mix(backAt(z) * 0.6 + xe * 0.4 + 0.15, foot, ease(0.7, 1, e));
+        // the end of the leg has the shape of the car under it
+        const land = ease(0.8, 1, e);
+        list.push(FOIL.map(([u, v]) => {
+          const xx = x - u * chord;
+          const zz = z + v * chord * 1.2 * nz;
+          return [xx, y + v * chord * 1.2 * ny + u * 0.02 * (1 - ease(0.7, 0.9, e)) + (deck(xx, zz) - 0.012 - base) * land, zz];
+        }));
       });
       bins.add(W, "wing", loft(list, { smooth: true }));
     },
     gowing: () => {
       const y = ye + 0.13;
-      const w = wide + 0.06;
-      bins.add(W, "wing", wingAcross(w * 2, (z) => [xe + 0.17, y + 0.045 * Math.abs(z / w) ** 6 * -1], 0.24, 0.16, 26, 0.9));
-      for (const s of [-1, 1]) {
-        const z = s * (w - 0.13);
-        bins.add(W, "wing", loft([[deck(xe + 0.08, z) - 0.02, 0.2, 0.03], [y + 0.01, 0.16, 0.022]].map(([yy, l, t], k) => [[xe + 0.17 - k * 0.02, yy, z], [xe + 0.1, yy + k * 0.01, z + t], [xe + 0.17 - l, yy + k * 0.02, z], [xe + 0.1, yy + k * 0.01, z - t]]), { smooth: true }));
-      }
+      const w = grip + 0.08;
+      const front = (z) => backAt(z) * 0.6 + xe * 0.4 + 0.2;
+      bins.add(W, "wing", wingAcross(w * 2, (z) => [front(z), y + 0.045 * Math.abs(z / w) ** 6 * -1], 0.24, 0.16, 26, 0.9));
+      for (const s of [-1, 1]) leg(s * (grip - 0.07), 0.19, front(grip - 0.07) - 0.03, y + 0.012, 0.16);
     },
     gt: () => {
       const y = ye + 0.3;
