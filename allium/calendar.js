@@ -56,7 +56,7 @@ const updateCalendar = () => {
 /* ---------- Drawing ---------- */
 
 // A color of the grass in this season
-const inSeason = (color) => css(mix(color, calendar.tint, calendar.amount));
+const inSeason = (color) => mix(color, calendar.tint, calendar.amount);
 
 // The grass is already drawn, this goes over it
 const washSeason = (strength = 1) => {
@@ -65,35 +65,25 @@ const washSeason = (strength = 1) => {
 };
 
 // Petals, leaves or snow over the top `height` px of the screen. In winter it
-// snows more when it would rain
-const drawSeasonFall = (height, time) => {
+// snows more when it would rain. draw(x, y, size, thin, turn, color) for each
+const eachFalling = (height, time, draw) => {
   if (calm.matches) return;
   const { falls, colors } = SEASONS[calendar.season];
   const snow = calendar.season === 3;
   const count = Math.round(((viewW * height) / 1e6) * falls * (snow ? 1 + 3 * rain.amount : 1));
-  colors.forEach((color, part) => {
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    for (let i = part; i < count; i += colors.length) {
-      const speed = (snow ? 0.07 : 0.055) * (0.7 + 0.6 * rand(61, i));
-      const way = rand(62, i) + time * speed;
-      const y = (way % 1) * (height + 40) - 20;
-      const x = rand(63, i + Math.floor(way) * 7) * viewW + Math.sin(time * (0.6 + rand(64, i)) + i) * 34;
-      if (snow) {
-        const r = 1.2 + 2.2 * rand(65, i);
-        ctx.moveTo(x + r, y);
-        ctx.arc(x, y, r, 0, TAU);
-        continue;
-      }
-      // they turn while they fall, so they get thin and wide again
-      const turn = time * (0.8 + rand(66, i)) + i;
-      const size = 4 + 3 * rand(67, i), thin = size * (0.25 + 0.35 * Math.abs(Math.sin(turn * 1.7)));
-      ctx.moveTo(x + Math.cos(turn) * size, y + Math.sin(turn) * size);
-      ctx.ellipse(x, y, size, thin, turn, 0, TAU);
-    }
-    ctx.fill();
-  });
+  for (let i = 0; i < count && colors.length; i++) {
+    const speed = (snow ? 0.07 : 0.055) * (0.7 + 0.6 * rand(61, i));
+    const way = rand(62, i) + time * speed;
+    const y = (way % 1) * (height + 40) - 20;
+    const x = rand(63, i + Math.floor(way) * 7) * viewW + Math.sin(time * (0.6 + rand(64, i)) + i) * 34;
+    const color = colors[i % colors.length];
+    // the petals turn while they fall, so they get thin and wide again
+    const turn = snow ? 0 : time * (0.8 + rand(66, i)) + i;
+    const size = snow ? 1.2 + 2.2 * rand(65, i) : 4 + 3 * rand(67, i);
+    draw(x, y, size, snow ? size : size * (0.25 + 0.35 * Math.abs(Math.sin(turn * 1.7))), turn, color);
+  }
 };
+const drawSeasonFall = (height, time) => eachFalling(height, time, (x, y, size, thin, turn, color) => oval(ctx, x, y, size, thin, color, turn));
 
 /* ---------- The card and the year ---------- */
 

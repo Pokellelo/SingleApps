@@ -165,7 +165,7 @@ const HOME_THINGS = {
       c.fillRect(-0.7, -1.62, 1.4, 0.88);
       c.fillStyle = "#e9e2c8";
       c.fillRect(-0.7, -0.96, 1.4, 0.22);
-      drawPerson(c, -0.35, -0.72, 0.86, STANDING, personOf(0.42), {});
+      drawPerson(c, -0.35, -0.77, 0.82, STANDING, personOf(0.42), {});
       c.fillStyle = "#e9e2c8";
       c.fillRect(-0.7, -0.96, 1.4, 0.22);
       c.save();
@@ -326,9 +326,9 @@ const drawMat = () => {
 const canSleep = () => owns("bed") && daytime.clock > DAY_PART - 0.12;
 
 const updateHouseButtons = () => {
-  houseD.hidden = view !== "house";
+  setHidden(houseD, view !== "house");
   if (houseD.hidden) return;
-  sleepB.hidden = !owns("bed");
+  setHidden(sleepB, !owns("bed"));
   sleepB.disabled = !canSleep() && !sleeping;
   setText(sleepB, sleeping ? "Wake up" : canSleep() ? "Sleep until the morning" : "Not tired yet");
 };
@@ -358,7 +358,7 @@ const houseScene = {
       if (part.id === "farmer") {
         oval(ctx, x, y, size * 0.5, size * 0.1, "rgba(30, 16, 8, 0.3)");
         const breath = 0.05 + 0.05 * Math.sin(time * 1.3);
-        drawPerson(ctx, x, y, size * 2.5, mixPose(SQUATTING, STANDING, breath * 0.4), FARMER, { side: 1 });
+        drawPerson(ctx, x, y, size * 2.5, mixPose(SQUATTING, STANDING, inSteps(breath * 0.4, 50)), FARMER, { side: 1 });
         continue;
       }
       if (!part.up && part.id !== "rug") oval(ctx, x, y, size * part.wide * 0.5, size * 0.12, "rgba(30, 16, 8, 0.28)");
@@ -375,8 +375,7 @@ const houseScene = {
       ctx.save();
       ctx.translate(x - size * 1.12, y - size * 1.28);
       ctx.rotate(-Math.PI / 2 + 0.2);
-      blob(ctx, 0, 0, size * 0.19, size * 0.22, FARMER.skin);
-      blob(ctx, size * 0.07, -size * 0.06, size * 0.16, size * 0.2, FARMER.hair);
+      drawPerson(ctx, 0, size * 2.2, size * 2.45, STANDING, FARMER, { headOnly: true, asleep: true });
       ctx.restore();
       ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
       ctx.textAlign = "center";

@@ -88,6 +88,30 @@ const closeCar = () => {
 const rebuild = () => {
   buildCar(CARS[carId], build);
   drawMoves();
+  prepare();
+};
+
+// The parts of the open section that cut the body are made before somebody clicks on
+// them: a bit each time, and only while nothing moves
+const idle = window.requestIdleCallback ?? ((f) => setTimeout(f, 40));
+let coming = 0;
+const prepare = () => {
+  const turn = ++coming;
+  // each body needs memory
+  if ((navigator.deviceMemory ?? 8) < 4) return;
+  const c = CARS[carId];
+  const list = SECTIONS.find((s) => s.id === section).groups
+    .filter((g) => SHELL_KEYS.includes(g.key) && (!g.when || g.when(build, c)))
+    .flatMap((g) => g.options.map(([id]) => ({ ...build, [g.key]: id })).filter((b) => b[g.key] !== build[g.key]))
+    // the fenders at the end: they need another skin, that takes longer
+    .sort((a, b) => (a.fenders !== build.fenders) - (b.fenders !== build.fenders));
+  const work = () => {
+    if (turn !== coming || document.body.className !== "tuning") return;
+    if (paused || document.hidden || awake > 0) return setTimeout(work, 300);
+    if (prepareCar(c, list[0], 7)) list.shift();
+    if (list.length) idle(work);
+  };
+  if (list.length) setTimeout(work, 500);
 };
 
 // Only colors and materials: no need to make the car again
@@ -189,7 +213,7 @@ const drawViews = () => $("views").replaceChildren(...VIEWS.map(([name, v]) => m
   disabled: locked,
   onclick: () => {
     if (v === "engine") toggle(CARS[carId].engineAt === "rear" ? "trunk" : "hood", true);
-    look(v);
+    look(v, true);
   },
 })));
 
@@ -203,10 +227,11 @@ const openSection = (id) => {
   const open = s.show === "engine" ? engine : s.show;
   for (const k of ["doors", "hood", "trunk"]) wanted[k] = k === open ? 1 : 0;
   if (open === "lights") toggle("lights", true);
-  look(s.look);
+  look(s.look, true);
   drawSections();
   drawPanel(true);
   drawMoves();
+  prepare();
 };
 
 const drawSections = () => {
@@ -217,6 +242,9 @@ const drawSections = () => {
     e.classList.toggle("active", s.id === section);
     return e;
   }));
+  // on a phone the sections slide: keep the open one in the middle
+  const on = $("sections").querySelector(".active");
+  if (on) $("sections").scrollLeft = on.offsetLeft - ($("sections").clientWidth - on.offsetWidth) / 2;
 };
 
 // Pictures of the parts, made only once
@@ -239,8 +267,8 @@ const PICTURE = {
     const bins = new Bins();
     buildParts(current.skin, current.c, { ...STOCK, wing: id }, { ...current.info, hinges: {} }, bins);
     const { trunk = {}, active = {}, body = {} } = bins.groups;
-    const lid = shell.bins.groups.trunk;
-    return pictureOf({ groups: { a: { trunk: lid.trunk, glass: lid.glass ?? new Soup() }, b: Object.fromEntries(Object.entries(trunk).filter(([k]) => k !== "plate")), c: active, d: { wing: body.wing ?? new Soup() } } }, [-1, 0.42, 0.8], { zoom: 1.15 });
+    const lid = shell.bins.list.filter(([group, m]) => group === "trunk" && (m === "trunk" || m === "glass"));
+    return pictureOf({ list: lid, groups: { b: Object.fromEntries(Object.entries(trunk).filter(([k]) => k !== "plate")), c: active, d: { wing: body.wing ?? new Soup() } } }, [-1, 0.42, 0.8], { zoom: 1.15 });
   },
 };
 const pictureFor = (kind, id) => {
@@ -248,9 +276,10 @@ const pictureFor = (kind, id) => {
   return (pics[key] ??= PICTURE[kind](id));
 };
 
+// Straight to the place of the part, without turning around the car
 const chosenLook = (g) => {
   if (g.show) toggle(g.show, true);
-  if (g.look) look(g.look);
+  if (g.look) look(g.look, true);
 };
 
 const drawGroup = (g) => {
@@ -357,7 +386,7 @@ const applyStyle = (values) => {
   // a pipe or a roof that this car can not have
   if (CARS[carId].open) next.roof = build.roof;
   change(next);
-  look([38, 11, 7.6]);
+  look([38, 11, 7.6], true);
   if (values.neon === "on" && place === "studio") { setPlace("night"); saved.place = "night"; save(); toggle("lights", true); }
 };
 
@@ -407,7 +436,7 @@ $("btn-random").onclick = () => {
   }
   if (next.color === next.color2) next.color2 = next.color === "#ffffff" ? "#0c0d0f" : "#ffffff";
   change(next);
-  look([38, 11, 7.6]);
+  look([38, 11, 7.6], true);
 };
 $("btn-undo").onclick = () => {
   if (history.length) change(JSON.parse(history.pop()), { keep: false });

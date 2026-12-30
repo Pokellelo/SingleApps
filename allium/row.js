@@ -24,10 +24,11 @@ const FULL_BULB_PROFILE = [
   [0.12, -0.86], [0.55, -0.76], [0.88, -0.46], ...BULB_PROFILE,
 ];
 
+const healthColor = (health) => (health > 0.5 ? "#8fd14f" : health > 0.25 ? "#f2b632" : "#ee4b2b");
 const drawHealthBar = (health, x, y, width) => {
   if (health > 0.98) return;
   ctx.fillStyle = "rgba(0, 0, 0, 0.6)";
   ctx.fillRect(x - width / 2 - 2, y - 2, width + 4, 10);
-  ctx.fillStyle = health > 0.5 ? "#8fd14f" : health > 0.25 ? "#f2b632" : "#ee4b2b";
+  ctx.fillStyle = healthColor(health);
   ctx.fillRect(x - width / 2, y, width * clamp(health), 6);
 };

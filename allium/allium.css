@@ -9,6 +9,7 @@ body {
   font-family: sans-serif;
 }
 
+#farm,
 #pov3d {
   position: fixed;
   inset: 0;
@@ -196,7 +197,8 @@ body {
 #stageSteps i {
   display: block;
   height: 100%;
-  width: 0;
+  transform: scaleX(0);
+  transform-origin: left;
   background: #cf9bf0;
 }
 

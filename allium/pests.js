@@ -258,10 +258,11 @@ const pestAt = (x, y) => {
   return best;
 };
 
-const drawPest = (a) => {
-  const [x, y] = pestOnScreen(a);
-  // never too small to be seen (and tapped) in a big garden
-  const size = Math.max(7, a.kind.size * camera.scale);
+// Never too small to be seen (and tapped) in a big garden
+const pestSize = (a) => Math.max(7, a.kind.size * camera.scale);
+
+// With its middle at 0, 0
+const drawPest = (c, a, size) => {
   const under = a.kind.zone === "under";
   const out = under ? ramp(a.z, DEEP, DEEP + 0.8) : 1; // it comes out of the soil
   const alpha = out * (1 - clamp(Math.max((a.dead - 0.7) / 0.8, a.leaving - LEAVE_SECONDS + 1)));
@@ -269,14 +270,14 @@ const drawPest = (a) => {
   const angle = under ? (Math.cos(a.angle) < 0 ? Math.PI : 0) : a.angle;
   // from the other side of the garden it looks the other way
   const behind = camera.turnCos < 0;
-  drawBug(ctx, a.kind, x, y, size, {
+  drawBug(c, a.kind, 0, 0, size, {
     angle: behind ? Math.PI - angle : angle, flip: (under ? angle !== 0 : a.flip) !== behind, steps: a.steps, flap: a.flap, eating: a.eating, stun: a.stun, dead: a.hits <= 0,
   }, alpha);
 
   // hits left, once it got the first one
   if (a.hits > 0 && a.hits < a.kind.hits) {
     for (let i = 0; i < a.kind.hits; i++)
-      oval(ctx, x + (i - (a.kind.hits - 1) / 2) * size * 0.7, y - size * 1.7, size * 0.24, size * 0.24,
+      oval(c, (i - (a.kind.hits - 1) / 2) * size * 0.7, -size * 1.7, size * 0.24, size * 0.24,
         i < a.hits ? "#ff5a3c" : "rgba(255, 255, 255, 0.35)");
   }
 };

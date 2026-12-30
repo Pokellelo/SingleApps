@@ -38,42 +38,22 @@ const rainWeight = (kind) => lerp(1, kind.zone === "under" ? 3 : 0.3, rain.amoun
 
 /* ---------- Drawing ---------- */
 
-// Falling lines over the top `height` px of the screen
-const drawRainLines = (height, time, slant = 0.12) => {
-  const amount = rain.amount * (1 - calendar.snow);
-  if (amount < 0.02) return;
-  const lines = Math.round((viewW * height * amount) / 5200);
-  ctx.beginPath();
+// The lines over the top `height` px of the screen: draw(x, y, length) for each
+const eachRainLine = (height, time, draw) => {
+  const lines = Math.round((viewW * height * rain.amount * (1 - calendar.snow)) / 5200);
   for (let i = 0; i < lines; i++) {
     const length = 14 + 22 * rand(31, i);
     const y = ((rand(32, i) + time * (1.3 + 0.7 * rand(33, i))) % 1) * (height + length) - length;
-    const x = rand(34, i + Math.floor(time * 1.3 + rand(32, i)) * 7) * (viewW + 80) - 40;
+    draw(rand(34, i + Math.floor(time * 1.3 + rand(32, i)) * 7) * (viewW + 80) - 40, y, length);
+  }
+};
+const drawRainLines = (height, time, slant = 0.12) => {
+  ctx.beginPath();
+  eachRainLine(height, time, (x, y, length) => {
     ctx.moveTo(x, y);
     ctx.lineTo(x - length * slant, Math.min(height, y + length));
-  }
+  });
   ctx.strokeStyle = "rgba(205, 226, 245, 0.5)";
   ctx.lineWidth = 1.3;
   ctx.stroke();
-};
-
-// Seen from above: a darker day, rings where the drops land and the drops
-const drawAerialRain = (time) => {
-  if (rain.amount < 0.02) return;
-  ctx.fillStyle = `rgba(22, 34, 58, ${0.26 * rain.amount})`;
-  ctx.fillRect(0, 0, viewW, viewH);
-  ctx.beginPath();
-  const rings = Math.round((viewW * viewH * rain.amount * (1 - calendar.snow)) / 9000);
-  for (let i = 0; i < rings; i++) {
-    const beat = time * 1.7 + rand(41, i);
-    const turn = Math.floor(beat);
-    const r = (beat - turn) * 0.16 * camera.scale;
-    const x = rand(42 + (turn % 50), i) * viewW;
-    const y = rand(143 + (turn % 50), i) * viewH;
-    ctx.moveTo(x + r, y);
-    ctx.ellipse(x, y, r, r * camera.sin, 0, 0, TAU);
-  }
-  ctx.strokeStyle = "rgba(210, 230, 248, 0.28)";
-  ctx.lineWidth = 1;
-  ctx.stroke();
-  drawRainLines(viewH, time);
 };

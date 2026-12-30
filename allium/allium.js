@@ -3,7 +3,8 @@
 // over, and each time it finishes it leaves a smaller bulb at its side.
 //
 // The farm: plant.js and pictures.js draw the plants, farm.js what is around
-// them, land.js has the areas and the farmer, shovel.js digs up the bulbs.
+// them, and farmview.js puts it all on the screen with PixiJS. land.js has the
+// areas and the farmer, shovel.js digs up the bulbs.
 // Other places: cleaning.js, market.js, shops.js and house.js.
 // The world: weather.js, daytime.js, calendar.js, sound.js, ambience.js, and
 // the insects in bugs.js, pests.js, bugs3d.js, scene3d.js and pov.js.
@@ -508,6 +509,10 @@ const showPlace = (title, words = "") => {
 const setText = (element, text) => {
   if (element.textContent !== String(text)) element.textContent = text;
 };
+// Also to write the same value makes the browser work, and this is for every frame
+const setHidden = (element, hidden) => {
+  if (element.hidden !== hidden) element.hidden = hidden;
+};
 
 // Over a plant, in the view that is shown
 const floatAt = ({ x, y }, text) => {
@@ -523,14 +528,14 @@ const updateDisplay = () => {
   updateTablePanel();
   updateWallet();
   updateCard();
-  rainD.hidden = rain.amount < 0.05;
+  setHidden(rainD, rain.amount < 0.05);
   setText(rainD, calendar.snow > 0.5 ? "🌨️" : "🌧️");
   setText(daytimeD, daytime.night > 0.5 ? "🌙" : "☀️");
   const onFarm = view === "aerial";
   const isFar = onFarm && isFarmSeen();
-  stageStepsD.hidden = player !== null || shovelOn || (view !== "pov" && !(onFarm && isSelectedSeen()));
-  mapB.hidden = !onFarm;
-  areasD.hidden = !isFar;
+  setHidden(stageStepsD, player !== null || shovelOn || (view !== "pov" && !(onFarm && isSelectedSeen())));
+  setHidden(mapB, !onFarm);
+  setHidden(areasD, !isFar);
   if (view === "clean") {
     showPlace(...tableTitle());
     return;
@@ -568,7 +573,9 @@ const updateDisplay = () => {
   const eaten = selected.health < 0.99 ? ` · health ${Math.ceil(selected.health * 100)}%` : "";
   setText(stageNameD, `${stage + 1}. ${STAGES[stage].name}${eaten}`);
   stepBars.forEach((bar, i) => {
-    bar.style.width = clamp(selected.growth - i) * 100 + "%";
+    // in small steps, and scaled: a new width would lay out the whole page again
+    const full = `scaleX(${Math.round(clamp(selected.growth - i) * 100) / 100})`;
+    if (bar.style.transform !== full) bar.style.transform = full;
   });
 };
 
@@ -603,6 +610,8 @@ const setView = (next) => {
   if (view !== "aerial") holdPlanting(false);
   for (const b of viewButtons) b.classList.toggle("active", b.dataset.view === view);
   stopPov();
+  farmCanvas.hidden = view !== "aerial";
+  resizeCanvas();
   if (view === "clean") {
     startSound(); // opened with a click or a key, so the browser allows it
     openTable();
@@ -808,7 +817,7 @@ const frame = (now) => {
     SCENES[view].draw(time);
   } else {
     updateCamera(plants, Math.min(1, dt * 4));
-    drawGarden(plants, drops, selected, time);
+    drawFarm(plants, time);
   }
   updateDisplay();
   updateHint();
@@ -818,6 +827,7 @@ const frame = (now) => {
 function init() {
   load();
   resizeCanvas();
+  startFarm();
   updateBed(plants, 1);
   updateCamera(plants, 1);
   window.addEventListener("resize", () => {

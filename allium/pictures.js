@@ -1,28 +1,28 @@
-// The aerial view keeps a picture of each plant and one of its shadow. A frame
-// only puts them in their place and leans them with the wind, and they are drawn
-// again when the plant, the light or the camera change. When many change at the
-// same time each frame does a few of them, the ones that waited the most first.
+// The farm keeps a picture of each plant and one of its shadow. A frame only
+// puts them in their place and leans them with the wind, see farmview.js, and
+// they are drawn again when the plant, the light or the camera change. When many
+// change at the same time each frame does a few of them, the ones that waited
+// the most first.
 
-const PICTURE_MS = 4; // to draw them again, in each frame
-const PICTURE_MS_TURNING = 6; // while the player turns the garden
-const SHADOW_COLOR = "rgb(18, 12, 30)";
+const PICTURE_MS = 2; // to draw them again, in each frame
+const NEW_PICTURE_MS = 9; // when there are plants that do not have one yet
+const LOOK_WAIT = 160, SHADOW_WAIT = 450; // ms until it is looked at again, the plants grow slowly
+const SHADOW_COLOR = "rgb(14, 13, 30)";
 
-const pictures = new WeakMap(); // plant: { look, shadow }
-const shadowLayer = document.createElement("canvas");
-const shadowCtx = shadowLayer.getContext("2d");
+const pictures = new Map(); // plant: { look, shadow }
 let pictureFrame = 0;
 let picturesTurn = ""; // the turn of the camera in the last frame
 
 const newPicture = () => {
   const image = document.createElement("canvas");
   image.width = image.height = 0;
-  // left and up: px from its corner to the base of the plant
-  return { image, c: image.getContext("2d"), key: "", scale: 1, res: 1, left: 0, up: 0, drawn: -1 };
+  // left and up: px from its corner to the base of the plant. scale: the one of
+  // the camera when it was drawn. drawn: the frame, -1 never
+  return { image, c: image.getContext("2d"), key: "", scale: 1, res: 1, left: 0, up: 0, drawn: -1, next: 0 };
 };
 
-// The same functions that draw on the screen draw here, with the base of the
-// plant at left, up
-const drawPictureOf = (picture, p, { left, up, right, down }, res, draw) => {
+// The functions that draw with ctx draw here, with [x, y] of the world at left, up
+const drawPictureOf = (picture, { x, y }, { left, up, right, down }, res, draw) => {
   const { image, c } = picture;
   const width = Math.ceil(((left + right) * res) / 32) * 32;
   const height = Math.ceil(((up + down) * res) / 32) * 32;
@@ -34,8 +34,8 @@ const drawPictureOf = (picture, p, { left, up, right, down }, res, draw) => {
     image.width = width;
     image.height = height;
   }
-  const [x, y] = project(p.x, p.y, 0);
-  c.setTransform(res, 0, 0, res, (left - x) * res, (up - y) * res);
+  const [px, py] = project(x, y, 0);
+  c.setTransform(res, 0, 0, res, (left - px) * res, (up - py) * res);
   c.lineJoin = "round";
   const screen = ctx;
   ctx = c;
@@ -43,6 +43,16 @@ const drawPictureOf = (picture, p, { left, up, right, down }, res, draw) => {
   ctx = screen;
   Object.assign(picture, { scale: camera.scale, res, left, up, drawn: pictureFrame });
 };
+
+// Draws with another camera. The shadows are seen from straight above, so they
+// do not change when the player turns the farm
+const withCamera = (other, draw) => {
+  const before = { ...camera };
+  Object.assign(camera, other);
+  draw();
+  Object.assign(camera, before);
+};
+const FROM_ABOVE = { sin: 1, cos: 0, turnSin: 0, turnCos: 1 };
 
 // How far a plant goes to its sides and up, in units
 const sizeOfPlant = (p, shape) => {
@@ -59,7 +69,8 @@ const sizeOfPlant = (p, shape) => {
   };
 };
 
-const drawLook = (picture, p, shape, liveHeads) => {
+// dugUp: out of the soil, without the new bulb at its side
+const drawLook = (picture, p, shape, liveHeads, dugUp = false) => {
   const { side, high, head } = sizeOfPlant(p, shape);
   const s = camera.scale;
   const flat = side * camera.sin * s;
@@ -69,8 +80,9 @@ const drawLook = (picture, p, shape, liveHeads) => {
     const add = (depth, draw) => parts.push([depth, draw]);
     const turn = p.seed * TAU;
     if (shape.roots > 0.01) drawRoots(p, shape.bulb, shape.roots);
-    add(depthOf(p.x, p.y, shape.bulb * 0.5), () => drawBulb(p.x, p.y, shape.bulb, turn, p.wet));
-    if (p.growth >= 7) {
+    if (dugUp) drawTurned(p.x, p.y, 0, shape.bulb, BULB_PROFILE, 16, turn, SKIN, 0.07);
+    else add(depthOf(p.x, p.y, shape.bulb * 0.5), () => drawBulb(p.x, p.y, shape.bulb, turn, p.wet));
+    if (p.growth >= 7 && !dugUp) {
       const o = offsetShape(p, shape);
       add(depthOf(o.x, o.y, o.r * 0.5), () => drawBulb(o.x, o.y, o.r, turn + 1, p.wet));
     }
@@ -82,14 +94,10 @@ const drawLook = (picture, p, shape, liveHeads) => {
 
 const drawShadow = (picture, p, shape) => {
   const { side, high, head } = sizeOfPlant(p, shape);
-  const [x, y] = project(p.x, p.y, 0);
-  const [tipX, tipY] = onGround([p.x, p.y, high]);
-  const r = (side + head) * camera.scale;
-  const box = {
-    left: r + Math.max(0, x - tipX), right: r + Math.max(0, tipX - x),
-    up: r * camera.sin + Math.max(0, y - tipY) + 2, down: r * camera.sin + Math.max(0, tipY - y) + 2,
-  };
-  drawPictureOf(picture, p, box, dpr / 2, () => {
+  const s = camera.scale, r = (side + head) * s;
+  const [dx, dy] = daytime.shadow.map((v) => v * high * s);
+  const box = { left: r + Math.max(0, -dx), right: r + Math.max(0, dx), up: r + Math.max(0, -dy) + 2, down: r + Math.max(0, dy) + 2 };
+  drawPictureOf(picture, p, box, 1, () => {
     ctx.beginPath();
     shadowBall([p.x, p.y, shape.bulb * 0.5], shape.bulb);
     if (p.growth >= 7) {
@@ -102,91 +110,61 @@ const drawShadow = (picture, p, shape) => {
   });
 };
 
-// Draws again the pictures that are old, the new ones always
+// Draws again the pictures that are old, the new ones first
 const updatePictures = (plants, withShadows) => {
   pictureFrame++;
   const liveHeads = plants.length <= 10;
   const turn = `${Math.round(orbit.yaw * 90)},${Math.round(orbit.pitch * 90)}`;
-  const turning = turn !== picturesTurn;
-  picturesTurn = turn;
   const px = Math.max(1, Math.round(camera.scale / 20)) * 20; // for one unit
+  const above = { ...FROM_ABOVE, scale: camera.scale < 24 ? 20 : 48 };
   const sun = daytime.shadow.map((v) => Math.round(v * 24)).join();
 
+  // a turn of the camera changes all of them
+  const all = turn !== picturesTurn;
+  picturesTurn = turn;
+
+  const now = performance.now();
+  const isTime = (picture, wait) => {
+    if (!all && picture.drawn >= 0 && now < picture.next) return false;
+    picture.next = now + wait * (0.8 + 0.4 * Math.random()); // not all in the same frame
+    return true;
+  };
+
   const old = [];
-  const check = (picture, key, draw) => {
-    if (picture.key === key && Math.abs(camera.scale / picture.scale - 1) < 0.03) return;
+  let isNew = false;
+  const check = (picture, key, scale, draw) => {
+    if (picture.key === key && Math.abs(scale / picture.scale - 1) < 0.09) return;
     old.push({ picture, key, draw });
+    if (picture.drawn < 0) isNew = true;
   };
   for (const p of plants) {
     if (!pictures.has(p)) pictures.set(p, { look: newPicture(), shadow: newPicture() });
     const { look, shadow } = pictures.get(p);
+    const forLook = isTime(look, LOOK_WAIT), forShadow = withShadows && isTime(shadow, SHADOW_WAIT);
+    if (!forLook && !forShadow) continue;
     const shape = plantShape(p);
     // everything that can be seen, in steps of about one px
-    const tall = px * p.size;
-    const form = [
-      shape.bulb * px, shape.leaf * tall * 2.4, shape.spread * 40, shape.wilt * 20, shape.stem * tall * STEM_HEIGHT,
-      shape.head * tall, shape.bud * tall * 0.3, shape.splitting * 30, p.growth >= 7 ? 1 + p.splitAngle * 20 : 0, p.leaves,
-    ].map(Math.round).join() + `,${p.leafSeed},${turn}`;
+    const formAt = (px) => {
+      const tall = px * p.size;
+      return [
+        shape.bulb * px, shape.leaf * tall * 2.4, shape.spread * 40, shape.wilt * 20, shape.stem * tall * STEM_HEIGHT,
+        shape.head * tall, shape.bud * tall * 0.3, shape.splitting * 30, p.growth >= 7 ? 1 + p.splitAngle * 20 : 0, p.leaves,
+      ].map(Math.round).join() + `,${p.leafSeed}`;
+    };
     const color = [shape.roots * 12, shape.age * 20, ramp(p.growth, 4.4, 5) * 12, p.wet * 6].map(Math.round).join();
-    check(look, `${form},${color},${isFar()},${liveHeads}`, () => drawLook(look, p, shape, liveHeads));
-    if (withShadows) check(shadow, `${form},${sun}`, () => drawShadow(shadow, p, shape));
+    if (forLook) check(look, `${formAt(px)},${turn},${color},${isFar()},${liveHeads}`, camera.scale, () => drawLook(look, p, shape, liveHeads));
+    if (forShadow)
+      check(shadow, `${formAt(above.scale / 2)},${sun}`, above.scale, () => withCamera(above, () => drawShadow(shadow, p, shape)));
   }
 
   old.sort((a, b) => a.picture.drawn - b.picture.drawn);
-  const end = performance.now() + (turning ? PICTURE_MS_TURNING : PICTURE_MS);
+  const end = now + (isNew ? NEW_PICTURE_MS : PICTURE_MS);
   for (const { picture, key, draw } of old) {
-    if (picture.drawn >= 0 && performance.now() > end) break;
+    if (performance.now() > end) {
+      picture.next = 0; // in the next frame
+      continue;
+    }
     draw();
     picture.key = key;
   }
-};
-
-const putPicture = (c, { image, left, up, res }) => c.drawImage(image, -left, -up, image.width / res, image.height / res);
-
-// What is higher moves more to the side
-const putPlant = (p, time) => {
-  const { look } = pictures.get(p);
-  const [x, y] = project(p.x, p.y, 0);
-  const size = camera.scale / look.scale;
-  const lean = swayOf(p, time) / Math.max(camera.cos, 0.55);
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.transform(size, 0, -lean * camera.turnCos * size, (1 - lean * camera.turnSin * camera.sin) * size, 0, 0);
-  putPicture(ctx, look);
-  ctx.restore();
-};
-
-// All of them go first to a layer, so that where two meet it is not darker
-const putShadows = (plants, time) => {
-  const res = dpr / 2;
-  const width = Math.ceil(viewW * res), height = Math.ceil(viewH * res);
-  if (shadowLayer.width !== width || shadowLayer.height !== height) {
-    shadowLayer.width = width;
-    shadowLayer.height = height;
-  }
-  const c = shadowCtx;
-  c.setTransform(1, 0, 0, 1, 0, 0);
-  c.clearRect(0, 0, width, height);
-  const [sx, sy] = daytime.shadow;
-  const { sin, turnSin, turnCos } = camera;
-  const long = Math.max(0.05, sx * sx + sy * sy);
-  const alongX = (turnCos * sx - turnSin * sy) / long;
-  const alongY = (turnSin * sx + turnCos * sy) / (long * sin);
-  for (const p of plants) {
-    const { shadow } = pictures.get(p);
-    if (shadow.drawn < 0) continue;
-    const [x, y] = project(p.x, p.y, 0);
-    const sway = swayOf(p, time);
-    const size = camera.scale / shadow.scale;
-    c.setTransform(res, 0, 0, res, x * res, y * res);
-    c.transform(
-      1 + turnCos * alongX * sway, turnSin * sin * alongX * sway,
-      turnCos * alongY * sway, 1 + turnSin * sin * alongY * sway, 0, 0,
-    );
-    c.scale(size, size);
-    putPicture(c, shadow);
-  }
-  ctx.globalAlpha = 0.34 * daytime.shadowDark;
-  ctx.drawImage(shadowLayer, 0, 0, viewW, viewH);
-  ctx.globalAlpha = 1;
 };

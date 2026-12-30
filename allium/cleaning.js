@@ -964,8 +964,8 @@ const updateTablePanel = () => {
   const open = view === "clean";
   setText(dirtyD, dirtyBulbs.length);
   setText(cleanD, bulbTotal() - dirtyBulbs.length);
-  gardenB.hidden = !open;
-  washStepsD.hidden = !open || !table.bulb;
+  setHidden(gardenB, !open);
+  setHidden(washStepsD, !open || !table.bulb);
   if (!open || !table.bulb) return;
   const progress = progressOf(table.parts);
   for (const { id, box, bar } of washSteps) {

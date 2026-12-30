@@ -107,20 +107,6 @@ const updateDigs = (dt) => {
 
 /* ---------- Drawing ---------- */
 
-// The hole that is left, it fills up little by little
-const drawHoles = () => {
-  const s = camera.scale;
-  for (const { plant: p, age } of digs) {
-    const open = ramp(age, 0.3, 0.7) * (1 - ramp(age, HOLE_SECONDS * 0.6, HOLE_SECONDS));
-    if (open < 0.01) continue;
-    const r = Math.max(0.3, plantShape(p).bulb * 1.25);
-    const [x, y] = project(p.x, p.y, 0);
-    const flat = Math.max(0.25, camera.sin);
-    oval(ctx, x, y, r * 1.45 * s, r * 1.45 * s * flat, `rgba(122, 82, 54, ${0.75 * open})`);
-    oval(ctx, x, y, r * open * 1.05 * s, r * open * 1.05 * s * flat, "rgba(16, 8, 4, 0.85)");
-  }
-};
-
 // With the tip of the blade at 0, 0
 const drawShovel = (x, y, turn, size) => {
   ctx.save();
@@ -148,63 +134,6 @@ const drawShovel = (x, y, turn, size) => {
   ctx.strokeStyle = "#6d7881";
   ctx.lineWidth = 0.05;
   ctx.stroke();
-  ctx.restore();
-};
-
-// The plant comes out with the shovel, and then flies to the counter
-const drawDigs = (time) => {
-  const s = camera.scale;
-  for (const { plant: p, age } of digs) {
-    if (age > DIG_SECONDS) continue;
-    const shape = plantShape(p);
-    const r = shape.bulb;
-    const [x, y] = project(p.x, p.y, r * 0.6);
-    const lift = ramp(age, 0.35, 0.85) * 0.9 * s;
-    const fly = ramp(age, 0.85, DIG_SECONDS);
-    const box = dirtyD.getBoundingClientRect();
-    const size = lerp(1, 0.15, fly);
-
-    ctx.save();
-    ctx.translate(lerp(x, box.left + box.width / 2, fly), lerp(y - lift, box.top + box.height / 2, fly));
-    ctx.scale(size, size);
-    ctx.rotate(age < 0.35 ? Math.sin(age * 45) * 0.04 : 0);
-    ctx.translate(-x, -y);
-    if (shape.roots > 0.01) drawRoots(p, r, shape.roots);
-    drawTurned(p.x, p.y, 0, r, BULB_PROFILE, 16, p.seed * TAU, SKIN, 0.07);
-    const parts = [];
-    addGreens(p, shape, swayOf(p, time), (depth, draw) => parts.push([depth, draw]), true, false);
-    parts.sort((a, b) => a[0] - b[0]);
-    for (const part of parts) part[1]();
-    ctx.restore();
-
-    // it goes in at the side of the bulb and pulls
-    const out = ramp(age, 0.85, 1.15);
-    if (out < 1) {
-      const push = 1 - ramp(age, 0, 0.3);
-      const pull = ramp(age, 0.35, 0.85);
-      ctx.globalAlpha = 1 - out;
-      drawShovel(x + r * 0.55 * s, y + r * s * 0.8 - lift - push * 1.4 * s, lerp(0.3, 0.62, pull), Math.max(26, s * 0.75));
-      ctx.globalAlpha = 1;
-    }
-  }
-};
-
-// While the shovel is in the hand each bulb has the letter of its size
-const drawSizeTags = (plants) => {
-  if (!shovelOn) return;
-  ctx.save();
-  ctx.font = "bold 11px sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  for (const p of plants) {
-    if (p.dying) continue;
-    const { letter, color } = bulbSize(p);
-    const [x, y] = project(p.x, p.y, 0.25 * p.size);
-    oval(ctx, x, y, 11, 11, "rgba(20, 14, 10, 0.8)");
-    oval(ctx, x, y, 9.5, 9.5, color);
-    ctx.fillStyle = "#20140c";
-    ctx.fillText(letter, x, y + 0.5);
-  }
   ctx.restore();
 };
 

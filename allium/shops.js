@@ -91,7 +91,7 @@ const updateWallet = () => {
   setText(mealsD, meals);
   mealsD.parentElement.classList.toggle("hungry", !meals);
   updateDeal();
-  shopD.hidden = view !== "shops" || !shopOpen;
+  setHidden(shopD, view !== "shops" || !shopOpen);
   updateHouseButtons();
 };
 
@@ -249,6 +249,13 @@ document.getElementById("shopClose").addEventListener("click", () => {
 
 /* ---------- The street ---------- */
 
+const carryBasket = (c) => {
+  c.save();
+  c.translate(-0.01, -0.77);
+  drawBasketTall(c, 0.32, 0.38, 0);
+  c.restore();
+};
+
 const streetBack = document.createElement("canvas");
 let streetKey = "";
 
@@ -324,7 +331,7 @@ const shopsScene = {
     // the people of each shop, and the ones who walk by
     SHOP_FRONTS.forEach((shop, i) => {
       const x = x0 + (i + 0.86) * w, size = h * 0.62;
-      drawPerson(ctx, x, base + h * 0.03, size, mixPose(STANDING, REACHING, 0.1 + 0.1 * Math.sin(time * 1.3 + i * 2)), personOf(0.23 + i * 0.31), { side: -1 });
+      drawPerson(ctx, x, base + h * 0.03, size, mixPose(STANDING, REACHING, inSteps(0.1 + 0.1 * Math.sin(time * 1.3 + i * 2), 20)), personOf(0.23 + i * 0.31), { side: -1 });
     });
     const size = h * 0.78;
     const list = walkers.map(({ look, seed }, i) => {
@@ -340,14 +347,9 @@ const shopsScene = {
     oval(ctx, fx, fy, h * 0.17, h * 0.035, "rgba(30, 18, 12, 0.3)");
     ctx.save();
     ctx.translate(0, 0);
-    drawPerson(ctx, fx, fy, h * 0.92, mixPose(STANDING, REACHING, 0.05 + 0.05 * Math.sin(time * 1.5)), FARMER, {
+    drawPerson(ctx, fx, fy, h * 0.92, mixPose(STANDING, REACHING, inSteps(0.05 + 0.05 * Math.sin(time * 1.5), 25)), FARMER, {
       back: true,
-      carry: (c) => {
-        c.save();
-        c.translate(-0.01, -0.8);
-        drawBasketTall(c, 0.32, 0.38, 0);
-        c.restore();
-      },
+      carry: carryBasket,
     });
     ctx.restore();
     drawSeasonFall(viewH, time);

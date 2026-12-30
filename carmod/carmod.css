@@ -620,45 +620,75 @@ input[type="text"] {
 
 /* ---- Phones ---- */
 
-@media (max-width: 860px) {
+/* a phone on its side, or a very low window: the car at the left, all the rest at the right */
+@media (max-width: 960px), (max-height: 520px) {
   #garage {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 50dvh auto minmax(0, 1fr);
-  }
-
-  #sections {
-    flex-direction: row;
-    overflow-x: auto;
-  }
-
-  #sections button {
-    flex: 1 0 70px;
-    height: 56px;
-    max-height: none;
-  }
-
-  #tools {
-    top: 62px;
-    right: 10px;
-    flex-direction: column;
-  }
-
-  #tools button {
-    width: 38px;
-    height: 34px;
+    grid-template-columns: minmax(0, 1fr) 72px clamp(230px, 32%, 300px);
   }
 
   #title {
-    top: 10px;
-    left: 10px;
-    gap: 8px;
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    gap: 6px;
+    pointer-events: none;
   }
 
+  /* only the arrow; the word stays for the screen readers */
+  #btn-cars {
+    flex: none;
+    justify-content: center;
+    width: 40px;
+    padding: 0;
+    pointer-events: auto;
+  }
+
+  #btn-cars span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  #title div {
+    min-width: 0;
+    padding: 3px 10px 5px;
+  }
+
+  #title small {
+    font-size: 12px;
+    line-height: 1.2;
+  }
+
+  #title b {
+    overflow: hidden;
+    font-size: 17px;
+    line-height: 1.1;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    padding-right: 2px;
+  }
+
+  #tools {
+    top: 54px;
+    left: 8px;
+    right: 8px;
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+  }
+
+  #tools button {
+    width: 100%;
+    height: 38px;
+  }
+
+  /* one line each; it slides if it is longer than the screen */
   #moves,
   #views {
     left: 0;
     right: 0;
-    padding: 0 10px;
+    padding: 0 8px;
     flex-wrap: nowrap;
     justify-content: flex-start;
     overflow-x: auto;
@@ -668,28 +698,97 @@ input[type="text"] {
 
   #moves {
     bottom: 48px;
+    gap: 4px;
   }
 
   #views {
-    bottom: 10px;
+    bottom: 8px;
   }
 
   #moves button,
   #views button {
-    flex: none;
+    flex: 1 0 auto;
+    height: 36px;
+    padding: 0 6px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  #views button {
+    padding: 0 4px;
+  }
+
+  #sections button {
+    flex-basis: 52px;
+    font-size: 12px;
+  }
+
+  #panel {
+    padding: 14px 14px 32px;
   }
 
   #picker {
     padding: 28px 18px 80px;
   }
 
+  #picker .tabs {
+    gap: 4px 16px;
+  }
+
   #cars {
-    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
     gap: 20px 16px;
   }
 
   .car b {
     font-size: 15px;
+  }
+}
+
+/* on its side there is room for the name and the tools in one line */
+@media (min-width: 720px) and (max-width: 960px) and (orientation: landscape), (min-width: 720px) and (max-height: 520px) {
+  #title {
+    right: 270px;
+  }
+
+  #tools {
+    top: 8px;
+    left: auto;
+    grid-template-columns: repeat(7, 36px);
+  }
+
+  #tools button {
+    height: 40px;
+  }
+}
+
+/* a phone or a tablet standing up: the car above, all the rest below */
+@media (max-width: 960px) and (orientation: portrait), (max-width: 560px) {
+  #garage {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 50dvh auto minmax(0, 1fr);
+  }
+
+  /* one button is cut in half at the edge, to show that there are more */
+  #sections {
+    position: relative;
+    flex-direction: row;
+    overflow-x: auto;
+  }
+
+  #sections button {
+    flex: 1 0 clamp(66px, 18.2%, 84px);
+    height: 58px;
+    max-height: none;
+  }
+
+  /* the section in white already says the name */
+  #panel h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 

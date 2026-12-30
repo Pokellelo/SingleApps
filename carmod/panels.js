@@ -13,31 +13,33 @@ const buildPanels = (skin, c, b, bins) => {
   const put = (group, material, triangles, opts) => {
     if (!triangles.length) return;
     const [r, l] = MOVES[group] ? [group, group] : [group + "R", group + "L"];
-    skin.into(bins.soup(r, material), triangles, { ...opts, mirror: false });
-    skin.into(bins.soup(l, material), triangles, { ...opts, mirror: true });
+    bins.put(r, material, skin.sheet(triangles, { ...opts, mirror: false }));
+    bins.put(l, material, skin.sheet(triangles, { ...opts, mirror: true }));
   };
   const rim = (group, material, edge, depth, opts) => {
     const [r, l] = MOVES[group] ? [group, group] : [group + "R", group + "L"];
-    skin.wall(bins.soup(r, material), edge, depth, { ...opts, mirror: false });
-    skin.wall(bins.soup(l, material), edge, depth, { ...opts, mirror: true });
+    bins.put(r, material, skin.border(edge, depth, { ...opts, mirror: false }));
+    bins.put(l, material, skin.border(edge, depth, { ...opts, mirror: true }));
   };
+
+  // Each cut has a key: a name, and all what is not always the same in this car
 
   // Takes a panel out of a list of triangles, with a gap around it
   const GAP = 0.005;
-  const takePanel = (from, f, thick = 0.03) => {
-    const hole = skin.cut(from, f);
-    const piece = skin.cut(hole.inside, (...a) => f(...a) + GAP);
+  const takePanel = (from, f, key, thick = 0.03) => {
+    const hole = skin.cut(from, f, key);
+    const piece = skin.cut(hole.inside, (...a) => f(...a) + GAP, key + " gap");
     put("body", "seam", piece.outside, { depth: 0.014 });
     rim("body", "seam", hole.edge, thick, { hole: true });
     return { rest: hole.outside, panel: piece.inside, edge: piece.edge };
   };
 
   // A line between two panels that do not open
-  const seamLine = (group, from, f, w = 0.002) => {
-    const a = skin.cut(from, (...p) => f(...p) - w);
-    const s = skin.cut(a.inside, (...p) => -f(...p) - w);
+  const seamLine = (group, from, f, key, w = 0.002) => {
+    const a = skin.cut(from, (...p) => f(...p) - w, key);
+    const s = skin.cut(a.inside, (...p) => -f(...p) - w, key);
     put(group, "seam", s.inside, { depth: 0.002 });
-    return a.outside.concat(s.outside);
+    return skin.join(a.outside, s.outside);
   };
 
   let body = skin.all;
@@ -51,7 +53,7 @@ const buildPanels = (skin, c, b, bins) => {
     const r = Math.hypot(x - skin.xR, y - floorY) - skin.archR;
     const d = Math.min(f, r);
     return z < 0.45 ? Math.max(d, 0.45 - z) : d;
-  });
+  }, "arches");
   body = arches.outside;
   rim("body", "paint", arches.edge, 0.022, { hole: true });
   rim("body", "black", arches.edge, 0.08, { hole: true, from: 0.022 });
@@ -69,11 +71,11 @@ const buildPanels = (skin, c, b, bins) => {
   };
 
   // A hole with something at the bottom
-  const recess = (group, from, f, { depth = 0.03, material = "mesh", edge = "black", ring = 0, ringMaterial = "chrome" }) => {
-    const hole = skin.cut(from, f);
+  const recess = (group, from, f, key, { depth = 0.03, material = "mesh", edge = "black", ring = 0, ringMaterial = "chrome" }) => {
+    const hole = skin.cut(from, f, key);
     let inside = hole.inside;
     if (ring) {
-      const r = skin.cut(inside, (...a) => f(...a) + ring);
+      const r = skin.cut(inside, (...a) => f(...a) + ring, "ring " + ring);
       put(group, ringMaterial, r.outside, { depth: -0.003 });
       rim(group, ringMaterial, r.edge, 0.012, { hole: true, from: -0.003 });
       inside = r.inside;
@@ -91,7 +93,7 @@ const buildPanels = (skin, c, b, bins) => {
 
   for (const h of c.head ?? []) {
     const f = frontShape(h);
-    const hole = skin.cut(body, f);
+    const hole = skin.cut(body, f, JSON.stringify(h));
     body = hole.outside;
     const depth = h.depth ?? 0.06;
     rim("body", "seam", hole.edge, 0.006, { hole: true });
@@ -102,40 +104,33 @@ const buildPanels = (skin, c, b, bins) => {
     if (h.drl !== false) lamps.push({ kind: "drl", shape: h });
   }
 
-  const kit = KITS_F[b.front];
-  const intakes = [...(c.grille ?? []), ...(kit?.low ? kit.low(c) : c.low ?? [])];
-  for (const i of intakes) {
-    body = recess("body", body, frontShape(i), {
-      depth: i.depth ?? 0.045, material: i.m ?? "mesh", edge: i.edge ?? "black", ring: i.ring ?? 0, ringMaterial: i.ringM,
-    });
-  }
-  for (const [s, y, r] of c.fog ?? []) {
-    if (kit?.low) continue;
-    body = recess("body", body, frontShape({ c: [s, y, r] }), { depth: 0.02, material: "housing" });
-    lampAt("fog", s, y, r * 0.8, { depth: 0.02 });
-  }
+  const intake = (from, i) => recess("body", from, frontShape(i), JSON.stringify(i), {
+    depth: i.depth ?? 0.045, material: i.m ?? "mesh", edge: i.edge ?? "black", ring: i.ring ?? 0, ringMaterial: i.ringM,
+  });
+  for (const i of c.grille ?? []) body = intake(body, i);
 
   for (const t of c.tail ?? []) {
     const f = backShape(t);
-    const hole = skin.cut(body, f);
+    const hole = skin.cut(body, f, "tail" + JSON.stringify(t));
+    let { inside } = hole;
     body = hole.outside;
     rim("body", "seam", hole.edge, 0.012, { hole: true });
     // a dark frame, to see the lamp also in a red car
     if (!t.ring) {
-      const frame = skin.cut(hole.inside, (...a) => f(...a) + 0.009);
+      const frame = skin.cut(inside, (...a) => f(...a) + 0.009, "frame");
       put("body", "gloss", frame.outside, { depth: 0.002 });
-      hole.inside = frame.inside;
+      inside = frame.inside;
     }
     const kind = t.kind ?? "red";
     const lens = { red: "lensRed", amber: "lensAmber", clear: "lensClear", dark: "lensDark" }[kind];
     // round lamps are a ring with a light in the middle
     if (t.ring) {
-      const r = skin.cut(hole.inside, (...a) => f(...a) + t.ring);
+      const r = skin.cut(inside, (...a) => f(...a) + t.ring, "ring");
       put("body", "lensRed", r.outside, { depth: 0.001 });
-      const core = skin.cut(r.inside, (...a) => f(...a) + t.ring * 1.5);
+      const core = skin.cut(r.inside, (...a) => f(...a) + t.ring * 1.5, "core");
       put("body", "housing", core.outside, { depth: 0.006 });
       put("body", t.core ?? "lensRed", core.inside, { depth: 0.001 });
-    } else put("body", lens, hole.inside, { depth: 0.002 });
+    } else put("body", lens, inside, { depth: 0.002 });
     if (kind === "red") {
       const m = t.c ? [t.c[0], t.c[1]] : t.b ? [(t.b[0] + t.b[1]) / 2, (t.b[2] + t.b[3]) / 2] : [0, 1].map((k) => t.p.reduce((s, p) => s + p[k], 0) / t.p.length);
       lampAt("tail", -m[0], m[1], 0.05);
@@ -143,13 +138,7 @@ const buildPanels = (skin, c, b, bins) => {
   }
 
   // dark or colored areas around the lamps
-  for (const p of c.panelR ?? []) body = recess("body", body, backShape(p), { depth: p.depth ?? 0.002, material: p.m ?? "gloss", edge: "black" });
-  for (const p of c.panelF ?? []) body = recess("body", body, frontShape(p), { depth: p.depth ?? 0.002, material: p.m ?? "gloss", edge: "black" });
-
-  const kitR = KITS_R[b.rear];
-  for (const i of kitR?.low ? kitR.low(c) : c.lowR ?? []) {
-    body = recess("body", body, backShape(i), { depth: i.depth ?? 0.03, material: i.m ?? "black", edge: "black" });
-  }
+  for (const p of c.panelR ?? []) body = recess("body", body, backShape(p), "back" + JSON.stringify(p), { depth: p.depth ?? 0.002, material: p.m ?? "gloss", edge: "black" });
 
   /* ---------- Glass ---------- */
 
@@ -169,17 +158,17 @@ const buildPanels = (skin, c, b, bins) => {
   const backGlass = (x, y, z) =>
     softMaxAll(0.06, xBackB + (g.sweepR ?? 0.12) * across(x, z) - x, x - (xBackT - 0.03 * across(x, z)), z - (skin.roofAt(x) - (g.pillarR ?? 0.07)));
 
-  const glaze = (group, from, f, material, frame = 0.02) => {
-    const hole = skin.cut(from, f);
+  const glaze = (group, from, f, key, material, frame = 0.02) => {
+    const hole = skin.cut(from, f, key);
     if (!hole.inside.length) return hole.outside;
-    const pane = skin.cut(hole.inside, (...a) => f(...a) + frame);
+    const pane = skin.cut(hole.inside, (...a) => f(...a) + frame, "pane " + frame);
     put(group, "gloss", pane.outside, { depth: 0.001 });
     rim(group, "seam", hole.edge, 0.012, { hole: true });
     put(group, material, pane.inside, { depth: 0.003, uv: "top" });
     return hole.outside;
   };
 
-  body = glaze("body", body, windshield, "glass", 0.022);
+  body = glaze("body", body, windshield, "windshield", "glass", 0.022);
   const lid = c.trunk;
   const isHatch = !!lid.hatch;
 
@@ -188,13 +177,13 @@ const buildPanels = (skin, c, b, bins) => {
   const roofGone = c.open && b.roof === "stock";
   if (c.open) {
     const cabin = (x, y, z, row) => Math.max(x - (xHead - 0.045), xBackB - 0.02 - x, (2.04 - row) * 0.2);
-    const hole = skin.cut(body, cabin);
+    const hole = skin.cut(body, cabin, "open");
     body = hole.outside;
     rim("body", "black", hole.edge, 0.05, { hole: true });
     if (!roofGone) {
       const m = b.roof === "hard" ? "paint" : "fabric";
-      let roof = glaze("top", hole.inside, backGlass, "glass", 0.02);
-      roof = glaze("top", roof, sideGlass(null), "glassSide", 0.016);
+      let roof = glaze("top", hole.inside, backGlass, "back", "glass", 0.02);
+      roof = glaze("top", roof, sideGlass(null), "side", "glassSide", 0.016);
       put("top", m, roof);
       put("top", "headliner", roof, { depth: 0.02, flip: true });
     }
@@ -226,25 +215,25 @@ const buildPanels = (skin, c, b, bins) => {
       if (row > 4) return 1;
       return softMaxAll(0.08, x - lineX(door.front, y), lineX(door.rear, y) - x, door.y - y, railEdge(x, y) + (g.frame ?? 0.05) - 0.022);
     };
-    const { rest, panel, edge } = takePanel(body, shape, 0.05);
+    const { rest, panel, edge } = takePanel(body, shape, "door" + k, 0.05);
     body = rest;
     const id = "door" + k;
     let metal = panel;
     if (!roofGone || !c.open) {
-      metal = glaze(id, panel, sideGlass(door), "glassSide", 0.004);
+      metal = glaze(id, panel, sideGlass(door), "side", "glassSide", 0.004);
       // the frame of the window is black in the cars without it
       if (!c.framed) {
-        const frame = skin.cut(metal, (x, y) => skin.beltAt(x) + 0.006 - y);
+        const frame = skin.cut(metal, (x, y) => skin.beltAt(x) + 0.006 - y, "frame");
         put(id, "gloss", frame.inside);
         metal = frame.outside;
       }
     } else {
-      const cutTop = skin.cut(metal, (x, y) => skin.beltAt(x) - 0.002 - y);
+      const cutTop = skin.cut(metal, (x, y) => skin.beltAt(x) - 0.002 - y, "belt");
       metal = cutTop.outside;
     }
     if (c.rub) {
       // side moulding
-      const strip = skin.cut(metal, (x, y) => Math.abs(y - c.rub[0]) - c.rub[1]);
+      const strip = skin.cut(metal, (x, y) => Math.abs(y - c.rub[0]) - c.rub[1], "rub");
       put(id, c.rubM ?? "paint", strip.inside, { depth: -0.008 });
       rim(id, c.rubM ?? "paint", strip.edge, 0.002, { from: -0.008 });
       metal = strip.outside;
@@ -252,7 +241,7 @@ const buildPanels = (skin, c, b, bins) => {
     put(id, "paint", metal);
     rim(id, "seam", edge, 0.045);
     // the panel of the door inside, up to the glass
-    const card = skin.cut(metal, (x, y) => y - skin.beltAt(x) + 0.004);
+    const card = skin.cut(metal, (x, y) => y - skin.beltAt(x) + 0.004, "card");
     put(id, "trim", card.inside, { depth: 0.05, flip: true });
     const xh = lineX(door.front, 0.6);
     for (const [side, sign] of [["R", 1], ["L", -1]]) {
@@ -263,7 +252,48 @@ const buildPanels = (skin, c, b, bins) => {
   });
 
   // windows behind the doors
-  if (!c.open) body = glaze("body", body, sideGlass(null), "glassSide", 0.012);
+  if (!c.open) body = glaze("body", body, sideGlass(null), "side", "glassSide", 0.012);
+
+  const cutTop = (list, group, material, shapes) => {
+    for (const s of shapes) {
+      const f = shapeOf(s);
+      list = recess(group, list, (x, y, z, row) => (row < 2 ? 1 : f(L / 2 - x, z)), JSON.stringify(s), { depth: s.depth ?? 0.03, material: s.m ?? "black", edge: material, ring: s.ring, ringMaterial: "black" });
+    }
+    return list;
+  };
+  /* ---------- Trunk or hatch ---------- */
+
+  const xLid = isHatch ? xBackT + 0.03 : X(lid.d);
+  const lidShape = (x, y, z, row, s) => {
+    if (x > 0) return 1;
+    let w = z - (isHatch ? Math.min(lid.w, skin.roofAt(x) - 0.028 + ease(xBackB + 0.2, xBackB - 0.05, x) * 0.5) : lid.w);
+    return softMaxAll(0.05, w, x - (xLid + (isHatch ? 0 : 0.06 * across(x, z))), lid.y - y);
+  };
+  if (isHatch) {
+    const t = takePanel(body, lidShape, "lid");
+    body = t.rest;
+    const rest = glaze("trunk", t.panel, backGlass, "back", "glass", 0.03);
+    put("trunk", "trunk", rest);
+    rim("trunk", "seam", t.edge, 0.025);
+    put("trunk", "headliner", rest, { depth: 0.022, flip: true });
+  } else {
+    if (!c.open) body = glaze("body", body, backGlass, "back", "glass", 0.022);
+    const t = takePanel(body, lidShape, "lid");
+    body = t.rest;
+    let list = t.panel;
+    if (c.trunkCuts) list = cutTop(list, "trunk", "trunk", c.trunkCuts);
+    put("trunk", "trunk", list);
+    rim("trunk", "seam", t.edge, 0.025);
+    put("trunk", "under", list, { depth: 0.02, flip: true });
+  }
+  hinges.trunk = { at: [xLid, skin.top(L / 2 - xLid) - 0.015, 0], axis: [0, 0, 1], open: isHatch ? -1.0 : -1.05 };
+
+  /* ---------- From here on in three pieces ---------- */
+
+  // The hood and the bumpers only touch one of them: the others stay as they are
+  const xFront = X(Math.max(c.doors[0].front[0], g.cowl + sweep) + 0.1);
+  const xBack = Math.min(skin.xR, xBackT - 0.1);
+  let [front, middle, back] = skin.split(body, [xFront, xBack]);
 
   /* ---------- Hood ---------- */
 
@@ -297,30 +327,23 @@ const buildPanels = (skin, c, b, bins) => {
     const w = mix(h.wide[1], h.wide[0], clamp((x - xHoodB) / (xHoodF - xHoodB)));
     return softMaxAll(0.07, x - (xHoodF - (h.bow ?? 0.1) * (z / h.wide[0]) ** 2), xHoodB - sweep * 0.8 * across(x, z) - x, z - w);
   };
-  const hood = takePanel(body, hoodShape, 0.03);
-  body = hood.rest;
+  const hood = takePanel(front, hoodShape, "hood");
+  front = hood.rest;
   let bonnet = hood.panel;
   hinges.hood = { at: [xHoodB, skin.top(L / 2 - xHoodB) - 0.02, 0], axis: [0, 0, 1], open: 0.95 };
   if (wholeHood) {
     // its hinges are in the corners, that are behind the middle of the hood
     hinges.hood.at = [cornerX, skin.beltAt(cornerX) - 0.03, 0];
     // the frame around the engine, under the hood
-    const bay = skin.cut(bonnet, (x, y, z) => softMaxAll(0.06, x - (X(h.front) - 0.07), z - (Math.min(...h.wide) - 0.02), xHoodB - 0.02 - x));
+    const bay = skin.cut(bonnet, (x, y, z) => softMaxAll(0.06, x - (X(h.front) - 0.07), z - (Math.min(...h.wide) - 0.02), xHoodB - 0.02 - x), "bay");
     put("body", "part", bay.outside, { depth: 0.036 });
     rim("body", "part", bay.edge, 0.06, { hole: true, from: 0.036 });
     // black plastic between the hood and the windshield
-    const cowl = skin.cut(body, (x, y, z, row) => (row < 1.5 ? 1 : Math.max(x - xHoodB + sweep * across(x, z), xCowl - sweep * across(x, z) - 0.03 - x, z - (skin.roofAt(x) - 0.02))));
-    body = cowl.outside;
+    const cowl = skin.cut(front, (x, y, z, row) => (row < 1.5 ? 1 : Math.max(x - xHoodB + sweep * across(x, z), xCowl - sweep * across(x, z) - 0.03 - x, z - (skin.roofAt(x) - 0.02))), "cowl");
+    front = cowl.outside;
     put("body", "black", cowl.inside);
   }
 
-  const cutTop = (list, group, material, shapes) => {
-    for (const s of shapes) {
-      const f = shapeOf(s);
-      list = recess(group, list, (x, y, z, row) => (row < 2 ? 1 : f(L / 2 - x, z)), { depth: s.depth ?? 0.03, material: s.m ?? "black", edge: material, ring: s.ring, ringMaterial: "black" });
-    }
-    return list;
-  };
   const vents = HOODS[b.hood];
   const span = { d0: h.front, d1: h.back ?? g.cowl, w: h.wide[0], wide: h.wide };
   bonnet = cutTop(bonnet, "hood", "hood", vents?.cuts ? vents.cuts(span) : c.hoodCuts ?? []);
@@ -334,8 +357,8 @@ const buildPanels = (skin, c, b, bins) => {
     const p = c.popup;
     const f = box(p.d - p.l / 2, p.d + p.l / 2, p.z - p.w / 2, p.z + p.w / 2, 0.02);
     const F = (x, y, z, row) => (row < 1.2 ? 1 : f(L / 2 - x, z));
-    const lidP = takePanel(body, F, 0.06);
-    body = lidP.rest;
+    const lidP = takePanel(front, F, "popup", 0.06);
+    front = lidP.rest;
     put("pop", "paint", lidP.panel);
     rim("pop", "paint", lidP.edge, 0.03);
     pops.push(p);
@@ -344,32 +367,11 @@ const buildPanels = (skin, c, b, bins) => {
     for (const [side, sign] of [["R", 1], ["L", -1]]) hinges["pop" + side] = { at: [xh, y, sign * p.z], axis: [0, 0, 1], open: 0.62 };
   }
 
-  /* ---------- Trunk or hatch ---------- */
-
-  const xLid = isHatch ? xBackT + 0.03 : X(lid.d);
-  const lidShape = (x, y, z, row, s) => {
-    if (x > 0) return 1;
-    let w = z - (isHatch ? Math.min(lid.w, skin.roofAt(x) - 0.028 + ease(xBackB + 0.2, xBackB - 0.05, x) * 0.5) : lid.w);
-    return softMaxAll(0.05, w, x - (xLid + (isHatch ? 0 : 0.06 * across(x, z))), lid.y - y);
+  // the inside of the cabin
+  const lining = (list) => {
+    const cabin = skin.cut(list, (x, y, z, row) => Math.max(x - (xCowl - 0.1), xBackB + 0.02 - x, (2 - row) * 0.2), "cabin");
+    put("body", "headliner", cabin.inside, { depth: 0.022, flip: true });
   };
-  if (isHatch) {
-    const t = takePanel(body, lidShape, 0.03);
-    body = t.rest;
-    const rest = glaze("trunk", t.panel, backGlass, "glass", 0.03);
-    put("trunk", "trunk", rest);
-    rim("trunk", "seam", t.edge, 0.025);
-    put("trunk", "headliner", rest, { depth: 0.022, flip: true });
-  } else {
-    if (!c.open) body = glaze("body", body, backGlass, "glass", 0.022);
-    const t = takePanel(body, lidShape, 0.03);
-    body = t.rest;
-    let list = t.panel;
-    if (c.trunkCuts) list = cutTop(list, "trunk", "trunk", c.trunkCuts);
-    put("trunk", "trunk", list);
-    rim("trunk", "seam", t.edge, 0.025);
-    put("trunk", "under", list, { depth: 0.02, flip: true });
-  }
-  hinges.trunk = { at: [xLid, skin.top(L / 2 - xLid) - 0.015, 0], axis: [0, 0, 1], open: isHatch ? -1.0 : -1.05 };
 
   /* ---------- Roof, with the sunroof (quemacocos) ---------- */
 
@@ -387,10 +389,10 @@ const buildPanels = (skin, c, b, bins) => {
     const kind = kinds[b.roof];
     if (kind) {
       const f = (x, y, z, row) => (row < 3.2 || len < 0.25 ? 1 : kind[0][0](x, z));
-      const hole = skin.cut(body, f);
-      body = hole.outside;
+      const hole = skin.cut(middle, f, b.roof);
+      middle = hole.outside;
       rim("body", "seam", hole.edge, 0.035, { hole: true });
-      const pane = skin.cut(hole.inside, (...p) => f(...p) + 0.012);
+      const pane = skin.cut(hole.inside, (...p) => f(...p) + 0.012, "pane");
       put("body", "seam", pane.outside, { depth: 0.004 });
       const group = b.roof === "ttop" ? "ttop" : "slide";
       MOVES.slide = 1;
@@ -400,12 +402,26 @@ const buildPanels = (skin, c, b, bins) => {
       if (group === "slide") hinges.slide = { at: [mid, y, 0], move: b.roof === "pano" ? [-len * 0.42, 0.045, 0] : [-0.3, 0.035, 0], axis: [0, 0, 1], open: 0.03 };
       else for (const [side, sign] of [["R", 1], ["L", -1]]) hinges["ttop" + side] = { at: [mid, y, sign * 0.07], axis: [1, 0, 0], open: -sign * 0.9, move: [0, 0.05, 0] };
     }
-    const roof = skin.cut(body, (x, y, z, row) => (row < 2.9 ? 1 : softMaxAll(0.02, x - (xHead + 0.0), xBackT - x, z - (skin.roofAt(x) - 0.035))));
-    body = roof.outside;
+    const roof = skin.cut(middle, (x, y, z, row) => (row < 2.9 ? 1 : softMaxAll(0.02, x - (xHead + 0.0), xBackT - x, z - (skin.roofAt(x) - 0.035))), "roof");
+    middle = roof.outside;
     put("body", "roof", roof.inside);
-    // the inside of the cabin
-    const cabin = skin.cut(roof.inside.concat(body), (x, y, z, row) => Math.max(x - (xCowl - 0.1), xBackB + 0.02 - x, (2 - row) * 0.2));
-    put("body", "headliner", cabin.inside, { depth: 0.022, flip: true });
+    lining(roof.inside);
+  }
+
+  /* ---------- What the bumpers change ---------- */
+
+  const kit = KITS_F[b.front];
+  for (const i of kit?.low ? kit.low(c) : c.low ?? []) front = intake(front, i);
+  for (const [s, y, r] of c.fog ?? []) {
+    if (kit?.low) continue;
+    front = recess("body", front, frontShape({ c: [s, y, r] }), "fog" + [s, y, r], { depth: 0.02, material: "housing" });
+    lampAt("fog", s, y, r * 0.8, { depth: 0.02 });
+  }
+  for (const p of c.panelF ?? []) front = recess("body", front, frontShape(p), "panel" + JSON.stringify(p), { depth: p.depth ?? 0.002, material: p.m ?? "gloss", edge: "black" });
+
+  const kitR = KITS_R[b.rear];
+  for (const i of kitR?.low ? kitR.low(c) : c.lowR ?? []) {
+    back = recess("body", back, backShape(i), "low" + JSON.stringify(i), { depth: i.depth ?? 0.03, material: i.m ?? "black", edge: "black" });
   }
 
   /* ---------- Lines between the panels that do not open ---------- */
@@ -413,21 +429,28 @@ const buildPanels = (skin, c, b, bins) => {
   const bf = c.bumperF ?? 0.5;
   const br = c.bumperR ?? 0.55;
   const archTop = skin.R + skin.archF;
-  body = seamLine("body", body, (x, y, z, row) =>
-    row > 1.4 || x < skin.xF || y > bf + 0.02 || y > archTop ? 1 : Math.abs(x - (skin.xF + skin.archF * 0.78)) < 0.12 && z > 0.5 ? x - (skin.xF + skin.archF * 0.8 + (y - 0.4) * 0.35) : 1);
-  body = seamLine("body", body, (x, y, z, row) =>
-    row > 1.4 || x > skin.xR || z < 0.5 || y > br + 0.02 ? 1 : Math.abs(x - (skin.xR - skin.archR * 0.8)) < 0.14 ? x - (skin.xR - skin.archR * 0.84 - (y - 0.4) * 0.3) : 1);
+  front = seamLine("body", front, (x, y, z, row) =>
+    row > 1.4 || x < skin.xF || y > bf + 0.02 || y > archTop ? 1 : Math.abs(x - (skin.xF + skin.archF * 0.78)) < 0.12 && z > 0.5 ? x - (skin.xF + skin.archF * 0.8 + (y - 0.4) * 0.35) : 1, "bumper");
+  back = seamLine("body", back, (x, y, z, row) =>
+    row > 1.4 || x > skin.xR || z < 0.5 || y > br + 0.02 ? 1 : Math.abs(x - (skin.xR - skin.archR * 0.8)) < 0.14 ? x - (skin.xR - skin.archR * 0.84 - (y - 0.4) * 0.3) : 1, "bumper");
   if (c.bumperLine !== false) {
-    body = seamLine("body", body, (x, y, z, row, s) => (row > 1.6 || x > skin.xR - skin.archR * 0.92 ? 1 : y - br));
+    back = seamLine("body", back, (x, y, z, row, s) => (row > 1.6 || x > skin.xR - skin.archR * 0.92 ? 1 : y - br), "line");
   }
 
-  put("body", "paint", body);
-  // the back of the metal, dark, to not see through the car
-  const behind = skin.cut(body, (x, y, z, row) => (row > 2 && x < xCowl && x > xBackB ? 1 : -1));
-  put("body", "under", behind.inside, { depth: 0.02, flip: true });
+  for (const list of [front, middle, back]) {
+    put("body", "paint", list);
+    // the back of the metal, dark, to not see through the car
+    const behind = skin.cut(list, (x, y, z, row) => (row > 2 && x < xCowl && x > xBackB ? 1 : -1), "behind");
+    put("body", "under", behind.inside, { depth: 0.02, flip: true });
+    if (!c.open) lining(list);
+  }
 
-  /* ---------- Under the car ---------- */
+  return { hinges, lamps, doors, pops, xCowl, xHead, xBackT, xBackB, xLid };
+};
 
+/* ---------- Under the car ---------- */
+
+const buildFloor = (skin, c, b, info, bins) => {
   const R = skin.rows;
   const floor = bins.soup("body", "under2");
   let prev = null;
@@ -455,6 +478,4 @@ const buildPanels = (skin, c, b, bins) => {
     const disc = new THREE.CircleGeometry(r + 0.012, 32, 0, Math.PI);
     bins.both("body", "under2", disc, new THREE.Matrix4().makeTranslation(x, skin.R, z - 0.15));
   }
-
-  return { hinges, lamps, doors, pops, xCowl, xHead, xBackT, xBackB, xLid };
 };

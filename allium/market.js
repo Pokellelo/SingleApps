@@ -552,7 +552,7 @@ const drawPersonAt = (p) => {
   oval(ctx, x, y, size * 0.17, size * 0.035, "rgba(30, 18, 12, 0.28)");
   const walking = p.state === "walk" || p.state === "come" || (p.state === "leave" && !p.bend);
   const down = p.seed < 0.45 ? SQUATTING : BENDING;
-  drawPerson(ctx, x, y, size, walking ? walkingPose(p.phase) : mixPose(STANDING, down, ramp(p.bend, 0, 1)), p.look, { side: p.side, hold: p.bag ? holdBag : null });
+  drawPerson(ctx, x, y, size, walking ? walkingPose(p.phase) : mixPose(STANDING, down, inSteps(ramp(p.bend, 0, 1), 6)), p.look, { side: p.side, hold: p.bag ? holdBag : null });
 };
 
 const drawTalk = (p) => {
@@ -644,7 +644,7 @@ const drawMarket = (time) => {
   giving[10] = [0.33, -0.3];
   giving[9] = [0.14, -0.32];
   oval(ctx, fx, fy, person * 0.2, person * 0.05, "rgba(30, 18, 12, 0.3)");
-  drawPerson(ctx, fx, fy, person * 1.02, mixPose(SQUATTING, giving, Math.max(breath, market.hand)), FARMER);
+  drawPerson(ctx, fx, fy, person * 1.02, mixPose(SQUATTING, giving, inSteps(Math.max(breath, market.hand), 16)), FARMER);
 
   for (const f of market.flights) {
     if (f.age < 0) continue;
@@ -691,16 +691,16 @@ const dealWith = (id) => {
 };
 
 const updateDeal = () => {
-  dealD.hidden = view !== "market";
+  setHidden(dealD, view !== "market");
   if (dealD.hidden) return;
   const p = buyerNow();
   const canLay = market.goods.includes(null) && inBasketLeft().length > 0;
   setText(dealBs[0], p ? `Sell for ${p.offer.price}` : "Lay out the bulbs");
   setText(dealBs[1], "Ask for more");
   setText(dealBs[2], "No, thanks");
-  dealBs[0].hidden = !p && !canLay;
-  dealBs[1].hidden = !p || p.offer.last;
-  dealBs[2].hidden = !p;
+  setHidden(dealBs[0], !p && !canLay);
+  setHidden(dealBs[1], !p || !!p.offer.last);
+  setHidden(dealBs[2], !p);
 };
 
 const itemsText = (items) => {

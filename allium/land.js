@@ -170,15 +170,18 @@ const updateFarmer = (dt) => {
 const farmerPose = () => {
   const { to, act, left, phase } = farmer;
   if (to) return walkingPose(phase);
-  if (!act) return mixPose(STANDING, REACHING, 0.06 + 0.06 * Math.sin(time * 1.6));
-  const t = 1 - left / ACT_SECONDS;
+  if (!act) return mixPose(STANDING, REACHING, inSteps(0.06 + 0.06 * Math.sin(time * 1.6), 25));
+  const t = inSteps(1 - left / ACT_SECONDS, 10);
   if (act === "water") return mixPose(STANDING, REACHING, Math.sin(clamp(t) * Math.PI) ** 0.5);
   if (act === "plant") return mixPose(STANDING, BENDING, Math.sin(clamp(t) * Math.PI) ** 0.6);
   return t < 0.4 ? mixPose(STANDING, LIFTING, ramp(t, 0, 0.35)) : mixPose(LIFTING, STRIKING, ramp(t, 0.42, 0.62));
 };
 
 // The tools in the hands, in the units of drawPerson()
-const holdTool = (act) => (c, body) => {
+const toolHolds = {};
+// Always the same function for the same tool, see drawPerson()
+const holdTool = (act) => (toolHolds[act] ??= (c, body) => drawToolHeld(c, body, act));
+const drawToolHeld = (c, body, act) => {
   const hand = body[8], other = body[10];
   c.save();
   c.lineCap = "round";

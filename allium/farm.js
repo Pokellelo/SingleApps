@@ -1,7 +1,8 @@
 // The farm around the plants: a clearing in the forest of the mountains, with
 // the wooden house, the stream, the paths and the stone walls. The flat things
 // are shapes on the ground, and what stands on it is sorted by depth together
-// with the plants. Trees, rocks and bushes are pictures made once per season.
+// with the plants. Here is where everything is and how its pictures are made;
+// farmview.js puts them on the screen.
 
 const HOUSE = { x0: -3, x1: 6.4, y0: -16.8, y1: -10.6, z0: 0.7, z1: 5, top: 7.2 };
 const SPRITE_PX = 44; // for one unit
@@ -100,41 +101,10 @@ const PATHS = [
 ].map(ribbon);
 const YARD = around(1.2, -10.8, 10.5, 4.2, 0.05);
 const CLEARING = around(FARM.x, FARM.y - 0.5, FARM.rx + 1, FARM.ry + 0.5, 0.012, 90);
-// The stream and the pool overlap: both must turn the same way, or the shared
-// part would be a hole
-const sameWay = (points) => {
-  let area = 0;
-  points.forEach(([x, y], i) => {
-    const [nx, ny] = points[(i + 1) % points.length];
-    area += x * ny - nx * y;
-  });
-  return area < 0 ? points.reverse() : points;
-};
 const BANK = [ribbon(STREAM.map(([x, y, w]) => [x, y, w + 0.75])), around(POOL[0], POOL[1], POOL[2] + 0.8, POOL[3] + 0.8, 0.05)];
-const WATER = [ribbon(STREAM), around(...POOL, 0.05)].map(sameWay);
+const WATER = [ribbon(STREAM), around(...POOL, 0.05)];
 
-const traceGround = (points) => {
-  points.forEach(([x, y], i) => {
-    const at = project(x, y, 0);
-    if (i) ctx.lineTo(...at);
-    else ctx.moveTo(...at);
-  });
-  ctx.closePath();
-};
-const fillGround = (shapes, fill, edge) => {
-  ctx.fillStyle = fill;
-  if (edge) {
-    ctx.strokeStyle = edge;
-    ctx.lineWidth = 0.22 * camera.scale;
-  }
-  // all in one path: snow is not painted twice where two paths meet
-  ctx.beginPath();
-  for (const points of shapes) traceSameWay(points.map(([x, y]) => project(x, y, 0)));
-  if (edge) ctx.stroke();
-  ctx.fill();
-};
-
-const dirtPattern = makeTile("#7d5b40", (stamp) => {
+const dirtTile = makeTile("#7d5b40", (stamp) => {
   for (let i = 0; i < 2600; i++) {
     const r = Math.random() < 0.05 ? 5 + Math.random() * 7 : 1 + Math.random() * 4;
     const color = `hsl(${18 + Math.random() * 14}, ${20 + Math.random() * 16}%, ${26 + Math.random() * 20}%)`;
@@ -158,7 +128,7 @@ const dirtPattern = makeTile("#7d5b40", (stamp) => {
     });
   }
 });
-const forestPattern = makeTile("#1f3a22", (stamp) => {
+const forestTile = makeTile("#1f3a22", (stamp) => {
   for (let i = 0; i < 4200; i++) {
     const a = Math.random() * TAU, r = 5 + Math.random() * 13;
     const color = `hsl(${100 + Math.random() * 34}, ${26 + Math.random() * 16}%, ${11 + Math.random() * 15}%)`;
@@ -172,157 +142,9 @@ const forestPattern = makeTile("#1f3a22", (stamp) => {
   }
 });
 
-// Grass blades that hang over the edge of an open area
-const drawEdgeGrass = (plot) => {
-  const blades = Math.min(420, Math.round((plot.rx + plot.ry) * 30));
-  for (const [part, color] of [[63, 106, 46], [95, 145, 69], [118, 166, 83]].entries()) {
-    ctx.beginPath();
-    for (let i = part; i < blades; i += 3) {
-      const a = ((i + rand(3, i)) / blades) * TAU;
-      const len = 0.14 + 0.2 * rand(5, i);
-      const [bx, by] = edgeOf(plot, a, 1.01 + 0.02 * rand(4, i));
-      const turn = a + (rand(6, i) - 0.5) * 1.8;
-      const [x0, y0] = project(bx, by, 0);
-      const [x1, y1] = project(bx - Math.cos(turn) * len, by - Math.sin(turn) * len, 0.12);
-      ctx.moveTo(x0, y0);
-      ctx.lineTo(x1, y1);
-    }
-    ctx.strokeStyle = inSeason(color);
-    ctx.lineWidth = Math.max(1, 0.028 * camera.scale);
-    ctx.stroke();
-  }
-};
-
-const drawPlotSoil = (plot, i) => {
-  const [x, y] = project(plot.x, plot.y, 0);
-  const reach = (plot.rx + 2) * camera.scale;
-  if (x < -reach || x > viewW + reach || y < -reach || y > viewH + reach) return;
-  const outline = Array.from({ length: 72 }, (_, k) => edgeOf(plot, (k / 72) * TAU));
-  const ready = openPart(i);
-  ctx.beginPath();
-  traceGround(outline);
-  ctx.fillStyle = "rgba(40, 52, 22, 0.4)"; // wild grass
-  ctx.fill();
-  if (ready > 0) {
-    ctx.globalAlpha = ready < 1 ? 0.15 + 0.5 * ready : 1;
-    ctx.fillStyle = placePattern(soilPattern);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-  }
-  if (calendar.snow) {
-    washSeason(0.3 * calendar.snow);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-  }
-  ctx.strokeStyle = "rgba(25, 14, 8, 0.4)";
-  ctx.lineWidth = 0.12 * camera.scale;
-  ctx.stroke();
-  if (ready === 1) drawEdgeGrass(plot);
-};
-
-const drawStream = (time) => {
-  fillGround(BANK, placePattern(dirtPattern));
-  if (calendar.snow) {
-    washSeason(0.5 * calendar.snow);
-    fillGround(BANK, ctx.fillStyle);
-    ctx.globalAlpha = 1;
-  }
-  fillGround(WATER, "#31402f", "rgba(48, 30, 16, 0.6)");
-  ctx.save();
-  ctx.beginPath();
-  for (const shape of WATER) traceGround(shape);
-  const [, y0] = project(FARM.x, FARM.y - 20, 0), [, y1] = project(FARM.x, FARM.y + 20, 0);
-  const water = ctx.createLinearGradient(0, Math.min(y0, y1), 0, Math.max(y0, y1));
-  water.addColorStop(0, css(mix([112, 140, 128], [176, 204, 218], calendar.snow * 0.7)));
-  water.addColorStop(1, css(mix([84, 108, 84], [150, 184, 202], calendar.snow * 0.7)));
-  ctx.fillStyle = water;
-  ctx.fill();
-  ctx.clip();
-
-  // light that goes with the water, faster where it is narrow
-  ctx.lineCap = "round";
-  ctx.strokeStyle = "rgba(226, 240, 232, 0.32)";
-  ctx.lineWidth = Math.max(0.8, 0.055 * camera.scale);
-  ctx.setLineDash([0.7 * camera.scale, 1.5 * camera.scale]);
-  for (const [i, by] of [-0.6, -0.15, 0.3, 0.7].entries()) {
-    ctx.beginPath();
-    ctx.lineDashOffset = -(time * (1.1 + 0.3 * rand(71, i)) + i * 0.9) * camera.scale;
-    STREAM.forEach(([x, y, w], k) => {
-      const at = project(x + by * w + 0.18 * Math.sin(time * 0.8 + k + i), y, 0);
-      if (k) ctx.lineTo(...at);
-      else ctx.moveTo(...at);
-    });
-    ctx.stroke();
-  }
-  ctx.setLineDash([]);
-  // slow rings in the pool
-  ctx.beginPath();
-  for (let i = 0; i < 5; i++) {
-    const beat = time * 0.22 + rand(72, i), turn = Math.floor(beat);
-    const x = POOL[0] + (rand(73 + (turn % 9), i) - 0.5) * 7, y = POOL[1] + (rand(84 + (turn % 9), i) - 0.5) * 6;
-    const [px, py] = project(x, y, 0), r = (beat - turn) * 0.9 * camera.scale;
-    ctx.moveTo(px + r, py);
-    ctx.ellipse(px, py, r, r * camera.sin, 0, 0, TAU);
-  }
-  ctx.strokeStyle = "rgba(230, 244, 240, 0.2)";
-  ctx.stroke();
-  ctx.restore();
-  drawFalls(time);
-};
-// White water where the stream comes down from the mountain and over the dam
-const drawFalls = (time) => {
-  const s = camera.scale;
-  for (const [x, y, w, high] of [[19.2, -17.4, 1.5, 1.5], [16.6, 15, 1.7, 0.5]]) {
-    ctx.beginPath();
-    for (let i = 0; i < 16; i++) {
-      const dx = ((i + 0.5) / 16 - 0.5) * 2 * w;
-      const way = (time * 1.5 + rand(75, i)) % 1;
-      const a = project(x + dx, y + way * 1.3, high * (1 - way) + 0.05), b = project(x + dx, y + way * 1.3 + 0.5, high * (1 - way) * 0.6);
-      ctx.moveTo(...a);
-      ctx.lineTo(...b);
-    }
-    ctx.strokeStyle = "rgba(240, 248, 250, 0.62)";
-    ctx.lineWidth = Math.max(1, 0.12 * s);
-    ctx.lineCap = "round";
-    ctx.stroke();
-  }
-};
-
-const drawFarmGround = (time) => {
-  ctx.fillStyle = placePattern(forestPattern);
-  ctx.fillRect(0, 0, viewW, viewH);
-  if (calendar.snow) {
-    washSeason(0.5 * calendar.snow);
-    ctx.fillRect(0, 0, viewW, viewH);
-    ctx.globalAlpha = 1;
-  }
-  ctx.beginPath();
-  traceGround(CLEARING);
-  ctx.strokeStyle = "rgba(38, 66, 30, 0.6)";
-  ctx.lineWidth = 1.2 * camera.scale;
-  ctx.stroke();
-  ctx.fillStyle = placePattern(grassPattern);
-  ctx.fill();
-  washSeason();
-  ctx.fill();
-  ctx.globalAlpha = 1;
-
-  const dirt = [YARD, ...PATHS];
-  fillGround(dirt, "rgba(96, 70, 44, 0.55)", "rgba(96, 76, 44, 0.45)");
-  fillGround(dirt, placePattern(dirtPattern));
-  if (calendar.snow) {
-    washSeason(0.55 * calendar.snow);
-    fillGround(dirt, ctx.fillStyle);
-    ctx.globalAlpha = 1;
-  }
-  drawStream(time);
-  PLOTS.forEach(drawPlotSoil);
-};
-
 /* ---------- Pictures of what stands ---------- */
 
 const sprites = new Map();
-let spritesOf = ""; // the season they were made in
 
 // draw(c) works in units, with 0, 0 at the middle of the bottom
 const spriteOf = (name, w, h, draw) => {
@@ -342,20 +164,6 @@ const spriteOf = (name, w, h, draw) => {
 };
 // The forest is always green, so the season only shows a little on it
 const leafTint = (color, k = 0.55) => mix(color, calendar.tint, calendar.amount * k);
-
-const putSprite = ({ image, w, h }, [x, y], size = 1, tall = 1, flip = false) => {
-  const s = camera.scale * size;
-  if (x + w * s < 0 || x - w * s > viewW || y < -10 || y - h * s > viewH) return;
-  if (!flip) {
-    ctx.drawImage(image, x - (w * s) / 2, y - h * s * tall, w * s, h * s * tall);
-    return;
-  }
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(-1, 1);
-  ctx.drawImage(image, (-w * s) / 2, -h * s * tall, w * s, h * s * tall);
-  ctx.restore();
-};
 
 // The top of a tree: big dark balls, then a lot of leaves with light from the left
 const CROWNS = [[[30, 66, 36], [92, 142, 62]], [[34, 76, 44], [84, 146, 78]], [[44, 80, 34], [128, 164, 66]], [[26, 58, 40], [70, 122, 74]]];
@@ -559,7 +367,8 @@ const snowy = (color) => mix(color, [238, 243, 248], calendar.snow * 0.8);
 
 const LIGHTS = [[-3.1, -10.4, 4.4], [2.2, -10.4, 4.5], [6.5, -10.4, 4.4]]; // the bulbs of the house
 
-const drawHouse = (time) => {
+const STOVE_PIPE = [4.6, (HOUSE.y0 + HOUSE.y1) / 2 - 0.6, HOUSE.top + 1.1]; // its top, the smoke comes out here
+const drawHouse = () => {
   const { x0, x1, y0, y1, z0, z1, top } = HOUSE;
   const lit = daytime.night > 0.3;
   const front = facing(0, 1) > 0;
@@ -600,17 +409,12 @@ const drawHouse = (time) => {
   slope(front ? -1 : 1);
   slope(front ? 1 : -1);
 
-  // the pipe of the stove and its smoke
-  const [px, py] = project(4.6, middle - 0.6, top - 0.3), [tx, ty] = project(4.6, middle - 0.6, top + 1.1);
+  // the pipe of the stove
+  const [px, py] = project(STOVE_PIPE[0], STOVE_PIPE[1], top - 0.3), [tx, ty] = project(...STOVE_PIPE);
   const s = camera.scale;
   ctx.lineCap = "butt";
   limb(ctx, [[px, py], [tx, ty]], 0.42 * s, [58, 104, 86]);
   oval(ctx, tx, ty, 0.42 * s, 0.17 * s, "#24443a");
-  for (let i = 0; i < 7; i++) {
-    const age = (time * 0.13 + i / 7) % 1;
-    oval(ctx, tx + (Math.sin(age * 5 + i) * 0.5 + age * 2.2) * s, ty - age * 5 * s, (0.28 + age * 0.9) * s, (0.25 + age * 0.8) * s,
-      `rgba(196, 208, 220, ${0.17 * Math.sin(age * Math.PI)})`);
-  }
 
   if (!front) return;
   // the little roof over the door
@@ -674,7 +478,7 @@ const drawSign = () => {
   ctx.fillText("Market", x + w * 0.05, top + 0.03 * s);
 };
 
-const drawBanana = (x, y, seed, time) => {
+const drawBanana = (x, y, seed) => {
   const s = camera.scale;
   limb(ctx, [project(x, y, 0), project(x, y, 3.4)], 0.5 * s, [128, 132, 78]);
   limb(ctx, [project(x - 0.08, y, 0), project(x - 0.08, y, 3.4)], 0.16 * s, [166, 164, 104]);
@@ -684,10 +488,10 @@ const drawBanana = (x, y, seed, time) => {
   }).sort((a, b) => a[1] - b[1]);
   for (const [a, , i] of leaves) {
     const left = [], right = [], mid = [];
-    const long = 3.4 + rand(seed, i), up = 1.5 + 1.3 * rand(seed, i + 9), sway = Math.sin(time * 0.9 + i + seed) * 0.1;
+    const long = 3.4 + rand(seed, i), up = 1.5 + 1.3 * rand(seed, i + 9);
     for (let k = 0; k <= 8; k++) {
       const t = k / 8, w = 0.62 * Math.sin(Math.PI * Math.min(1, 0.08 + t * 0.92)) ** 0.6;
-      const r = long * t * (1 - 0.2 * t), z = 3.4 + up * t * 2 - (2.9 + 0.8 * rand(seed, i + 20)) * t * t + sway * t;
+      const r = long * t * (1 - 0.2 * t), z = 3.4 + up * t * 2 - (2.9 + 0.8 * rand(seed, i + 20)) * t * t;
       const px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
       left.push(project(px - Math.sin(a) * w, py + Math.cos(a) * w, z - 0.12));
       right.push(project(px + Math.sin(a) * w, py - Math.cos(a) * w, z - 0.12));
@@ -759,7 +563,7 @@ const plantForest = () => {
 };
 plantForest();
 
-/* ---------- Drawing it ---------- */
+/* ---------- What is in front ---------- */
 
 // 1 is seen, 0 would hide what the camera looks at. Its top covers the ground
 // that is a bit behind it, so that ground must be out of the area
@@ -770,157 +574,4 @@ const seenPart = ({ x, y, z, tall }) => {
   for (const k of [0.35, 0.7, 1])
     out = Math.min(out, Math.hypot((x - camera.turnSin * back * k - ax) / (rx + 0.6), (y - camera.turnCos * back * k - ay) / (ry + 0.6)));
   return isFarmSeen() && tall < 9 && Math.hypot((x - ax) / rx, (y - ay) / ry) < 1 ? 1 : ramp(out, 0.8, 1.02);
-};
-
-const drawThing = (t, time) => {
-  const upright = clamp(camera.cos + 0.28, 0, 1); // seen from above it is shorter
-  const at = project(t.x, t.y, t.z);
-  if (t.kind === "stone") putSprite(rockSprite(t.i % 6), at, t.size, 0.9);
-  else if (t.kind === "boulder") putSprite(rockSprite(t.i % 6), at, t.size, 0.95, t.i % 2 === 1);
-  else if (t.kind === "bush") putSprite(bushSprite(t.i % 3), at, t.size, 1, t.i % 2 === 1);
-  else if (t.kind === "bamboo") putSprite(bambooSprite(t.i % 2), at, t.size, upright);
-  else if (t.kind === "papaya") putSprite(papayaSprite(), at, t.size, upright);
-  else if (t.kind === "banana") drawBanana(t.x, t.y, t.i + 1, time);
-  else {
-    const sway = Math.sin(time * 0.7 + t.x) * 0.07;
-    const [x, y] = project(t.x + sway, t.y, t.z + t.high);
-    const s = camera.scale;
-    if (y - 5 * s > viewH || y + 5 * s < 0 || x + 6 * s < 0 || x - 6 * s > viewW) return;
-    if (t.trunk) {
-      ctx.lineCap = "round";
-      limb(ctx, [at, [x, y]], 0.42 * t.size * s, t.i % 2 ? [150, 142, 124] : [104, 86, 68]);
-    }
-    putSprite(crownSprite(t.i), [x, y + 4 * t.size * s], t.size, 1, t.x % 2 > 1);
-  }
-};
-
-const drawThings = (add, time) => {
-  const season = `${calendar.season},${Math.round(calendar.amount * 8)}`;
-  if (season !== spritesOf) {
-    sprites.clear();
-    spritesOf = season;
-  }
-  const s = camera.scale;
-  for (const t of scenery) {
-    const [x, y] = project(t.x, t.y, t.z), room = (t.tall + 6) * s;
-    if (x < -8 * s || x > viewW + 8 * s || y < -4 * s || y - room > viewH) {
-      t.seen = undefined; // not on the screen
-      continue;
-    }
-    t.seen = lerp(t.seen ?? seenPart(t), seenPart(t), 0.14);
-    if (t.seen < 0.02) continue;
-    add(depthOf(t.x, t.y, 0), () => {
-      ctx.globalAlpha = t.seen > 0.98 ? 1 : t.seen;
-      drawThing(t, time);
-      ctx.globalAlpha = 1;
-    });
-  }
-  add(depthOf(1.7, -12.8, 0), () => drawHouse(time));
-  add(depthOf(-13.5, -13, 0), drawShed);
-  add(depthOf(12, -13, 0), drawOuthouse);
-  add(depthOf(18.5, -7, 0), drawBridge);
-  add(depthOf(...SIGN, 0), drawSign);
-
-  for (const c of covers) {
-    const { size, id } = COVERS[c.kind];
-    const [x, y] = project(c.x, c.y, 0);
-    const shake = calm.matches ? 0 : Math.sin(c.shake * 22) * c.shake * 0.12 * camera.scale;
-    const full = 0.6 + 0.4 * (c.left / COVERS[c.kind].hits);
-    const sprite = id === "weeds" ? weedSprite(c.id % 3) : id === "stump" ? stumpSprite(c.id % 2) : rockSprite((c.id % 3) * 2);
-    add(depthOf(c.x, c.y, 0), () => putSprite(sprite, [x + shake, y + 0.2 * camera.scale], size * full * (0.85 + 0.3 * c.seed), 1, c.seed > 0.5));
-  }
-  add(depthOf(farmer.x, farmer.y, 0), () => {
-    const [x, y] = project(farmer.x, farmer.y, 0);
-    const size = FARMER_TALL * camera.scale * clamp(camera.cos + 0.24, 0.5, 1);
-    drawPerson(ctx, x, y, size, farmerPose(), FARMER, { side: farmer.side, hold: farmer.act && !farmer.to ? holdTool(farmer.act) : null });
-  });
-  for (const c of chips)
-    add(depthOf(c.x, c.y, c.z), () => {
-      const [x, y] = project(c.x, c.y, c.z), r = c.size * camera.scale;
-      ctx.globalAlpha = 1 - ramp(c.age, 0.9, 1.4);
-      oval(ctx, x, y, r, r * 0.7, c.color);
-      ctx.globalAlpha = 1;
-    });
-};
-
-// All in one path, so that where two meet it is not darker
-const drawThingShadows = () => {
-  const dark = daytime.shadowDark;
-  if (dark < 0.01) return;
-  const s = camera.scale;
-  ctx.beginPath();
-  const ball = (x, y, z, r) => {
-    const [px, py] = onGround([x, y, z]);
-    if (px + r * s < 0 || px - r * s > viewW || py + r * s < 0 || py - r * s > viewH) return;
-    ctx.moveTo(px + r * s, py);
-    ctx.ellipse(px, py, r * s, r * s * camera.sin, 0, 0, TAU);
-  };
-  const SIZES = { papaya: [2.6, 1.3], banana: [2, 2], bamboo: [1.6, 2.4], bush: [0.1, 1.15], boulder: [0.1, 0.95], stone: [0.1, 0.8] };
-  for (const t of scenery) {
-    const [z, r] = SIZES[t.kind] || [t.high * 0.35, 2.8];
-    if (!(t.seen >= 0.5) || (t.kind === "tree" && !t.trunk)) continue;
-    if (r < 1.12) ball(t.x, t.y, z * t.size, r * t.size);
-    else // leaves are not round
-      for (let i = 0; i < 5; i++) ball(t.x + Math.cos(i * 1.26 + t.x) * r * 0.5, t.y + Math.sin(i * 1.26 + t.x) * r * 0.5, z * t.size, r * t.size * (0.5 + 0.2 * rand(170, i + t.i)));
-  }
-  for (const c of covers) ball(c.x, c.y, 0.3, 0.9);
-  ball(farmer.x, farmer.y, 0.1, 0.5);
-  ball(farmer.x, farmer.y, 1.6, 0.4);
-  for (const { x0, x1, y0, y1, z } of [{ ...HOUSE, z: 5.4 }, { x0: -15.6, x1: -11.4, y0: -14.8, y1: -12, z: 2.8 }, { x0: 10.9, x1: 13.3, y0: -14.4, y1: -11.8, z: 4 }]) {
-    const corners = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
-    // where it stands, where its top goes, and what is between them
-    for (let i = 0; i < 4; i++) {
-      const a = corners[i], b = corners[(i + 1) % 4];
-      traceSameWay([[...a, 0], [...b, 0], [...b, z], [...a, z]].map(onGround));
-    }
-    traceSameWay(corners.map((q) => onGround([...q, z])));
-  }
-  ctx.fillStyle = `rgba(14, 14, 30, ${0.3 * dark})`;
-  ctx.fill();
-};
-
-// After the color of the night
-const drawFarmLights = () => {
-  const on = ramp(daytime.night, 0.2, 0.8);
-  if (on < 0.02) return;
-  ctx.globalCompositeOperation = "lighter";
-  const s = camera.scale;
-  if (facing(0, 1) > 0) {
-    for (const q of LIGHTS) drawHalo(...project(...q), 1.9 * s, "255, 190, 96", 0.65 * on);
-    drawHalo(...project(-0.4, HOUSE.y1, 3), 2.6 * s, "255, 170, 80", 0.5 * on);
-    drawHalo(...project(1.5, -8.4, 0), 6.5 * s, "255, 160, 80", 0.2 * on);
-  }
-  // fireflies
-  for (let i = 0; i < 26; i++) {
-    const x = FARM.x + (rand(160, i) - 0.5) * 60 + Math.sin(time * 0.4 + i) * 1.4, y = (rand(161, i) - 0.5) * 38 + Math.cos(time * 0.3 + i * 2) * 1.2;
-    const blink = Math.max(0, Math.sin(time * 1.3 + i * 2.1)) ** 2 * on * (1 - calendar.snow) * (1 - rain.amount);
-    if (blink > 0.03) drawHalo(...project(x, y, 1 + rand(162, i)), Math.max(5, 0.32 * s), "206, 255, 130", 0.85 * blink);
-  }
-  ctx.globalCompositeOperation = "source-over";
-};
-
-// What each area is, when the whole farm is seen
-const drawPlotTags = () => {
-  const show = 1 - ramp(spot.zoom, 0.3, 0.6);
-  if (show < 0.02) return;
-  ctx.globalAlpha = show;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  PLOTS.forEach((plot, i) => {
-    const open = isOpen(i);
-    const tools = [...new Set(covers.filter((c) => c.plot === i).map((c) => TOOL_ICONS[COVERS[c.kind].tool]))];
-    const lines = open ? [`Area ${i + 1}`, `${plantsIn(i).length} / ${PLOT_ROOM} plants`] : [`Area ${i + 1}`, ...tools];
-    const [x, y] = project(plot.x, plot.y, 0);
-    const w = 96, h = lines.length * 16 + 8;
-    ctx.fillStyle = open ? "rgba(24, 60, 28, 0.8)" : "rgba(40, 30, 22, 0.8)";
-    ctx.beginPath();
-    ctx.roundRect(x - w / 2, y - h / 2, w, h, 9);
-    ctx.fill();
-    ctx.fillStyle = "white";
-    lines.forEach((text, k) => {
-      ctx.font = k ? "12px sans-serif" : "bold 13px sans-serif";
-      ctx.fillText(text, x, y - h / 2 + 13 + k * 16);
-    });
-  });
-  ctx.globalAlpha = 1;
 };

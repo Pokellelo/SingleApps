@@ -203,6 +203,11 @@ class Soup {
 class Bins {
   constructor() {
     this.groups = {};
+    this.list = []; // [group, material, soup] of the soups that others share
+  }
+
+  put(group, material, soup) {
+    if (soup.i.length) this.list.push([group, material, soup]);
   }
 
   soup(group, material) {
@@ -227,6 +232,15 @@ class Bins {
 
 /* ---------- The skin ---------- */
 
+// The cuts that are made before somebody needs them stop when their time ends. What
+// they already did is remembered, so the next time they go on from there
+const PAUSE = { pause: true };
+
+// For cut(): the value of each point, and in which cut it was calculated
+let values = new Float64Array(0);
+let stamps = new Int32Array(0);
+let stamp = 0;
+
 const STRIDE = 8; // x y z, nx ny nz, row, s (length along the outline from the nose)
 
 class Skin {
@@ -246,11 +260,66 @@ class Skin {
     this.top = curve(c.top, 0.035);
     this.build(extra, L, W / 2);
     this.clean = this.v.length;
+    this.deadline = Infinity;
+    this.known = new WeakMap();
   }
 
   // Forgets the points that the cuts added, to cut the same skin again
   reset() {
     this.v.length = this.clean;
+    this.known = new WeakMap();
+  }
+
+  // What comes out of a list of triangles. The same list with the same key gives the
+  // same thing, without calculating it again. key: everything that can change it,
+  // apart from the car
+  remember(list, key, make) {
+    let all = this.known.get(list);
+    if (!all) this.known.set(list, (all = new Map()));
+    let found = all.get(key);
+    if (!found) {
+      if (performance.now() > this.deadline) throw PAUSE;
+      all.set(key, (found = make()));
+    }
+    return found;
+  }
+
+  // Two lists of triangles together
+  join(a, b) {
+    return this.remember(a, b, () => a.concat(b));
+  }
+
+  // Triangles in groups along the car, by their x: limits from the front to the back
+  split(list, limits) {
+    return this.remember(list, "split " + limits, () => {
+      const out = [[], ...limits.map(() => [])];
+      for (let t = 0; t < list.length; t += 3) {
+        const x = this.v[list[t] * STRIDE];
+        let k = 0;
+        while (k < limits.length && x < limits[k]) k++;
+        out[k].push(list[t], list[t + 1], list[t + 2]);
+      }
+      return out;
+    });
+  }
+
+  // The soups of into() and wall(), ready to paint
+  sheet(triangles, opts) {
+    return this.remember(triangles, "sheet " + JSON.stringify(opts), () => {
+      const soup = new Soup();
+      this.into(soup, triangles, opts);
+      soup.pack();
+      return soup;
+    });
+  }
+
+  border(edge, depth, opts) {
+    return this.remember(edge, "border " + depth + JSON.stringify(opts), () => {
+      const soup = new Soup();
+      this.wall(soup, edge, depth, opts);
+      soup.pack();
+      return soup;
+    });
   }
 
   // The car from above, from the middle of the nose to the middle of the tail
@@ -536,14 +605,23 @@ class Skin {
   }
 
   // Cuts a list of triangles with f(x, y, z, row, s, nx, ny, nz): f < 0 is inside.
-  // edge: the border of the cut, to give it thickness
-  cut(triangles, f) {
+  // edge: the border of the cut, to give it thickness. key: see remember()
+  cut(triangles, f, key) {
+    return this.remember(triangles, "cut " + key, () => this.cutNow(triangles, f));
+  }
+
+  cutNow(triangles, f) {
     const { v } = this;
-    // f of each point, calculated once. NaN: not yet
-    const value = new Float64Array(v.length / STRIDE).fill(NaN);
+    if (values.length < v.length / STRIDE) {
+      values = new Float64Array((v.length / STRIDE) * 1.5);
+      stamps = new Int32Array(values.length);
+    }
+    const [value, done, now] = [values, stamps, ++stamp];
+    // f of each point, calculated once
     const at = (i) => {
       let d = value[i];
-      if (d !== d) {
+      if (done[i] !== now) {
+        done[i] = now;
         const q = i * STRIDE;
         d = f(v[q], v[q + 1], v[q + 2], v[q + 6], v[q + 7], v[q + 3], v[q + 4], v[q + 5]);
         if (Math.abs(d) < 1e-6) d = 1e-6;

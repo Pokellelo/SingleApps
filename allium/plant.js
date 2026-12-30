@@ -72,8 +72,11 @@ const resizeCanvas = () => {
   viewW = window.innerWidth;
   viewH = window.innerHeight;
   dpr = Math.min(2, window.devicePixelRatio || 1);
-  canvas.width = Math.round(viewW * dpr);
-  canvas.height = Math.round(viewH * dpr);
+  // the farm is in its own canvas, see farmview.js. There this one is over it
+  // only for the mouse and the fingers, and does not need any memory
+  const small = view === "aerial";
+  canvas.width = small ? 1 : Math.round(viewW * dpr);
+  canvas.height = small ? 1 : Math.round(viewH * dpr);
 };
 
 const project = (x, y, z) => {
@@ -122,10 +125,10 @@ const makeTile = (base, paint) => {
       }
   };
   paint(stamp);
-  return ctx.createPattern(tile, "repeat");
+  return tile;
 };
 
-const grassPattern = makeTile("#4d7a38", (stamp) => {
+const grassTile = makeTile("#4d7a38", (stamp) => {
   for (let i = 0; i < 11000; i++) {
     const len = 10 + Math.random() * 20;
     const a = Math.random() * TAU;
@@ -142,7 +145,7 @@ const grassPattern = makeTile("#4d7a38", (stamp) => {
   }
 });
 
-const soilPattern = makeTile("#4b3425", (stamp) => {
+const soilTile = makeTile("#4b3425", (stamp) => {
   for (let i = 0; i < 5200; i++) {
     const r = Math.random() < 0.06 ? 7 + Math.random() * 8 : 1.5 + Math.random() * 4.5;
     const a = Math.random() * TAU;
@@ -160,6 +163,7 @@ const soilPattern = makeTile("#4b3425", (stamp) => {
   }
 });
 
+const grassPattern = ctx.createPattern(grassTile, "repeat");
 const placePattern = (pattern, squash = camera.sin) => {
   const k = (camera.scale * TILE_UNITS) / TILE;
   const [ox, oy] = project(0, 0, 0);
@@ -568,14 +572,7 @@ const shadowBall = (center, r) => {
   ctx.closePath();
 };
 
-/* ---------- Scene ---------- */
-
-const drawDrop = (x, y, alpha) => {
-  ctx.fillStyle = `rgba(170, 220, 255, ${alpha})`;
-  ctx.beginPath();
-  ctx.ellipse(x, y, 0.035 * camera.scale + 0.8, 0.055 * camera.scale + 1, 0, 0, TAU);
-  ctx.fill();
-};
+/* ---------- The whole plant ---------- */
 
 // Leaves, stem and flower. With shadows, the current path collects them.
 const addGreens = (p, shape, sway, add, liveHeads, shadows) => {
@@ -623,53 +620,4 @@ const addGreens = (p, shape, sway, add, liveHeads, shadows) => {
 const isOnScreen = (p) => {
   const [x, y] = project(p.x, p.y, 0), s = camera.scale;
   return x > -3 * s && x < viewW + 3 * s && y > -2 * s && y < viewH + 5 * s;
-};
-
-const drawGarden = (all, drops, selected, time) => {
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.lineJoin = "round";
-  const plants = all.filter(isOnScreen);
-  drawFarmGround(time);
-  drawHoles();
-  drawThingShadows();
-
-  const withShadows = daytime.shadowDark > 0.01;
-  updatePictures(plants, withShadows);
-  if (withShadows) putShadows(plants, time);
-
-  // ring around the plant shown in the bottom panel
-  if (all.length > 1 && isSelectedSeen()) {
-    const [x, y] = project(selected.x, selected.y, 0);
-    const r = 0.95 * camera.scale;
-    ctx.beginPath();
-    ctx.ellipse(x, y, r, r * camera.sin, 0, 0, TAU);
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.75)";
-    ctx.lineWidth = 2;
-    ctx.setLineDash([6, 6]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
-
-  // [depth, draw]
-  const parts = plants.map((p) => [depthOf(p.x, p.y, 0), () => putPlant(p, time)]);
-  const add = (depth, draw) => parts.push([depth, draw]);
-  drawThings(add, time);
-  for (const d of drops) {
-    if (d.z <= 0) continue; // already in the soil
-    add(depthOf(d.plant.x + d.dx, d.plant.y + d.dy, d.z), () =>
-      drawDrop(...project(d.plant.x + d.dx, d.plant.y + d.dy, d.z), 0.9));
-  }
-
-  parts.sort((a, b) => a[0] - b[0]);
-  for (const part of parts) part[1]();
-  drawDigs(time);
-  pests.forEach(drawPest);
-  drawSeasonFall(viewH, time);
-  drawDayTint(viewH);
-  drawFarmLights();
-  drawAerialRain(time);
-  for (const p of plants)
-    if (!p.dying) drawHealthBar(p.health, ...project(p.x, p.y, -1.35 * p.size), 0.7 * camera.scale);
-  drawSizeTags(plants);
-  drawPlotTags();
 };

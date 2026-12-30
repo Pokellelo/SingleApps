@@ -237,31 +237,39 @@ const disposeAll = (group) => {
   group.clear();
 };
 
-// The last bodies, to go back to one without cutting it again
+// The last skins (each car has two: normal and widebody) and the last bodies. A skin
+// remembers its cuts, so a new body only makes the ones that are different
+const skins = [];
 const shells = [];
-const shellOf = (c, b) => {
-  const key = SHELL_KEYS.map((k) => b[k]).join();
-  let found = shells.find((s) => s.key === key);
-  if (found) shells.splice(shells.indexOf(found), 1);
-  else {
-    const skinKey = b.car + (b.fenders === "wide");
-    let skin = shells.find((s) => s.skinKey === skinKey)?.skin;
-    if (skin) skin.reset();
-    else skin = new Skin(c, { wide: b.fenders === "wide" ? 0.045 : 0 });
-    const bins = new Bins();
-    const info = buildPanels(skin, c, b, bins);
-    bins.pack();
-    found = { key, skinKey, skin, info, bins, pieces: {} };
-  }
-  shells.unshift(found);
-  shells.length = Math.min(shells.length, 4);
+const recent = (list, key, max, make) => {
+  let found = list.find((s) => s.key === key);
+  if (found) list.splice(list.indexOf(found), 1);
+  else found = { key, ...make() };
+  list.unshift(found);
+  list.length = Math.min(list.length, max);
   return found;
 };
+const skinOf = (c, b) => recent(skins, b.car + (b.fenders === "wide"), 3, () => ({ skin: new Skin(c, { wide: b.fenders === "wide" ? 0.045 : 0 }), pieces: {} }));
 
-// The other pieces. Each one remembers which options it read, and it is made again
-// only when one of them changes
+const shellOf = (c, b, deadline = Infinity) => {
+  const { skin, pieces } = skinOf(c, b);
+  return recent(shells, SHELL_KEYS.map((k) => b[k]).join(), 32, () => {
+    // too many points of old cuts
+    if (skin.v.length > skin.clean * 5) skin.reset();
+    skin.deadline = deadline;
+    try {
+      const bins = new Bins();
+      return { skin, pieces, bins, info: buildPanels(skin, c, b, bins) };
+    } finally {
+      skin.deadline = Infinity;
+    }
+  });
+};
+
+// The other pieces. Each one remembers what it read from the options and from the body,
+// and it is made again only when that changes. The bodies of a skin share them
 const PIECES = {
-  parts: buildParts, lamps: buildLamps, cabin: buildInterior, engine: buildEngine,
+  floor: buildFloor, parts: buildParts, lamps: buildLamps, cabin: buildInterior, engine: buildEngine,
   neon: (skin, c, b, info, bins) => {
     if (b.neon === "off") return;
     const y = 0.15;
@@ -270,19 +278,49 @@ const PIECES = {
     for (const [xx, w] of [[skin.toX(0.4), 0.5], [skin.toX(c.L - 0.35), 0.5]]) bins.add("body", "neon", bar([xx, y + 0.02, -w], [xx, y + 0.02, w], 0.009, 8));
   },
 };
-const pieceOf = (name, b, info) => {
-  const old = shell.pieces[name];
-  if (old && Object.keys(old.read).every((k) => old.read[k] === b[k])) {
+const pieceOf = (name, { skin, pieces }, b, info) => {
+  const list = (pieces[name] ??= []);
+  // the hinges that are there before this piece
+  const own = { ...info.hinges };
+  const text = (k) => JSON.stringify(k === "hinges" ? own : info[k]);
+  const old = list.find((p) => Object.keys(p.read).every((k) => p.read[k] === b[k]) && Object.keys(p.body).every((k) => p.body[k] === text(k)));
+  if (old) {
+    if (old !== list[0]) list.unshift(...list.splice(list.indexOf(old), 1));
     Object.assign(info.hinges, old.hinges);
     return old.bins;
   }
   const read = {};
+  const body = {};
   const bins = new Bins();
-  const before = new Set(Object.keys(info.hinges));
-  PIECES[name](shell.skin, CARS[b.car], new Proxy(b, { get: (all, k) => (read[k] = all[k]) }), info, bins);
-  const hinges = Object.fromEntries(Object.entries(info.hinges).filter(([k]) => !before.has(k)));
-  shell.pieces[name] = { read, bins, hinges };
+  PIECES[name](
+    skin, CARS[b.car],
+    new Proxy(b, { get: (all, k) => (read[k] = all[k]) }),
+    new Proxy(info, { get: (all, k) => { body[k] ??= text(k); return all[k]; } }),
+    bins,
+  );
+  const hinges = Object.fromEntries(Object.entries(info.hinges).filter(([k]) => !own[k]));
+  bins.pack();
+  list.unshift({ read, body, bins, hinges });
+  list.length = Math.min(list.length, 6);
   return bins;
+};
+
+// Makes a body before it is chosen, a bit each time: ms is the time that it has.
+// true when it is ready
+const prepareCar = (c, b, ms) => {
+  const deadline = performance.now() + ms;
+  try {
+    const body = shellOf(c, b, deadline);
+    const info = { ...body.info, hinges: { ...body.info.hinges } };
+    for (const name of Object.keys(PIECES)) {
+      if (performance.now() > deadline) return false;
+      pieceOf(name, body, b, info);
+    }
+    return true;
+  } catch (e) {
+    if (e !== PAUSE) throw e;
+    return false;
+  }
 };
 
 // Geometries by group and material. The ones with the same soups stay in the
@@ -316,15 +354,17 @@ const buildCar = (c, b) => {
   // [group, material, place] → its soups. place: INSIDE for the cabin and the engine
   const all = new Map();
   const take = (bins, place = 0) => {
-    for (const [group, list] of Object.entries(bins.groups)) for (const [name, soup] of Object.entries(list)) {
-      if (!soup.i.length) continue;
+    const add = (group, name, soup) => {
+      if (!soup.i.length) return;
       const key = `${group}|${name}|${place}`;
       if (!all.has(key)) all.set(key, []);
       all.get(key).push(soup);
-    }
+    };
+    for (const [group, list] of Object.entries(bins.groups)) for (const [name, soup] of Object.entries(list)) add(group, name, soup);
+    for (const one of bins.list) add(...one);
   };
   take(shell.bins);
-  for (const name of Object.keys(PIECES)) take(pieceOf(name, b, info), name === "cabin" || name === "engine" ? INSIDE : 0);
+  for (const name of Object.keys(PIECES)) take(pieceOf(name, shell, b, info), name === "cabin" || name === "engine" ? INSIDE : 0);
 
   car.clear();
   const groups = {};
@@ -685,7 +725,7 @@ const lookFrom = (degrees, up, distance, target = [0, 0.55, 0], quick = false, f
     active: true, t: quick ? 1 : 0, fov0: camera.fov, fov, from: controls.target.clone(), to: V(...target),
     start: [Math.hypot(d.x, d.z), now, d.y], end: [Math.cos(el) * l, a, Math.sin(el) * l],
   });
-  wake(1200);
+  wake(quick ? 60 : 1200);
 };
 
 // Arrow keys: around the car while they are down, with a soft start and stop
@@ -836,7 +876,8 @@ thumbScene.fog = new THREE.Fog(0, 50, 60);
 // canvas and copied in the same instant. After them call paintFrame()
 const pictureOf = (bins, from, { w = 160, h = 104, back = "#e6e4dd", zoom = 1, up = 0 } = {}) => {
   const group = new THREE.Group();
-  for (const g of Object.values(bins.groups)) for (const [name, soup] of Object.entries(g)) {
+  const soups = Object.values(bins.groups).flatMap((g) => Object.entries(g));
+  for (const [name, soup] of [...soups, ...(bins.list ?? []).map((one) => one.slice(1))]) {
     if (!soup.i.length) continue;
     const mesh = meshOf(name, soup.geometry());
     mesh.receiveShadow = false;
