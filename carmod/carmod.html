@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="./carmod.css">
+    <title>llelo - Carmod</title>
+
+    <script src="../components/back-home.js"></script>
+</head>
+
+<body class="picking">
+
+    <!-- 1. pick a car -->
+    <main id="picker">
+        <header>
+            <h1>Carmod</h1>
+            <p data-en="Pick a car. It comes stock, and then you change everything." data-es="Elige un auto. Viene original, y luego le cambias todo."></p>
+            <div class="row">
+                <div id="groups" class="tabs"></div>
+                <button class="lang"></button>
+            </div>
+        </header>
+        <div id="cars"></div>
+    </main>
+
+    <!-- 2. the garage -->
+    <main id="garage">
+        <div id="stage">
+            <canvas id="view" aria-label="3D model of the car"></canvas>
+
+            <div id="title">
+                <button id="btn-cars"><svg viewBox="0 0 24 24"><path d="M14 5l-7 7 7 7" /></svg><span data-en="Cars" data-es="Autos"></span></button>
+                <div><small id="brand"></small><b id="model"></b></div>
+            </div>
+
+            <div id="tools">
+                <button id="btn-undo" data-tip="Undo|Deshacer"><svg viewBox="0 0 24 24"><path d="M8 5L4 9l4 4M4 9h10a5 5 0 010 10h-4" /></svg></button>
+                <button id="btn-random" data-tip="Surprise me|Sorpréndeme"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V5a1 1 0 011-1z" /><path d="M8.500 8.500h.01M15.500 8.500h.01M12 12h.01M8.500 15.500h.01M15.500 15.500h.01" stroke-width="2.600" /></svg></button>
+                <button id="btn-reset" data-tip="Back to stock|Volver al original"><svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 107-7H7M10 2L7 5l3 3" /></svg></button>
+                <button id="btn-photo" data-tip="Save a photo|Guardar foto"><svg viewBox="0 0 24 24"><path d="M4 7h4l1.500-2.500h5L16 7h4v12H4z" /><circle cx="12" cy="13" r="3.500" /></svg></button>
+                <button id="btn-lock" aria-pressed="false" data-tip="Lock the view|Bloquear la vista"><svg viewBox="0 0 24 24"><path d="M6 11h12v9H6z" /><path class="shackle" d="M8.500 11V8a3.500 3.500 0 017 0v3" /></svg></button>
+                <button id="btn-place" data-tip="Change place|Cambiar lugar"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600L7 7M17 17l1.400 1.400M5.600 18.400L7 17M17 7l1.400-1.400" /></svg></button>
+                <button class="lang"></button>
+            </div>
+
+            <div id="views"></div>
+            <div id="moves"></div>
+            <div id="busy" hidden></div>
+        </div>
+
+        <nav id="sections"></nav>
+        <section id="panel" tabindex="-1"></section>
+    </main>
+
+    <noscript>This app needs JavaScript.</noscript>
+</body>
+<script type="text/javascript" src="./three.min.js"></script>
+<script type="text/javascript" src="./body.js"></script>
+<script type="text/javascript" src="./shapes.js"></script>
+<script type="text/javascript" src="./paint.js"></script>
+<script type="text/javascript" src="./wheels.js"></script>
+<script type="text/javascript" src="./parts.js"></script>
+<script type="text/javascript" src="./interior.js"></script>
+<script type="text/javascript" src="./panels.js"></script>
+<script type="text/javascript" src="./cars.js"></script>
+<script type="text/javascript" src="./pictures.js"></script>
+<script type="text/javascript" src="./catalog.js"></script>
+<script type="text/javascript" src="./scene.js"></script>
+<script type="text/javascript" src="./carmod.js"></script>
+
+</html>

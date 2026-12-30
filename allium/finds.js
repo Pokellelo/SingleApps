@@ -1,0 +1,184 @@
+// Rare things that some dug up bulbs hide: a worm in the dirt, and a golden or
+// a twin bulb under the peel. Each one shows itself a little before it is found.
+
+const FINDS = [
+  { id: "gold", chance: 0.05, word: "🌟 A golden bulb!" },
+  { id: "twin", chance: 0.08, word: "Twin bulbs! Two in one" },
+  { id: "worm", chance: 0.12, word: "A worm! It feeds your garden" },
+];
+const TWIN_SIZE = 0.72; // the second bulb, compared to the first
+const WORM_SECONDS = 5.5;
+const WORM_JUMP = 0.65; // seconds, from the bulb to the blanket
+
+const noFinds = () => Object.fromEntries(FINDS.map(({ id }) => [id, 0]));
+
+let finds = noFinds(); // how many of each, since the beginning
+let worms = []; // { from, to, turn, age } on the blanket, in px
+
+// What a new dirty bulb hides, mostly nothing
+const hideFind = () => {
+  let roll = Math.random();
+  for (const { id, chance } of FINDS) if ((roll -= chance) < 0) return id;
+  return null;
+};
+
+const showFind = (bulb) => {
+  const { id, word } = FINDS.find((f) => f.id === bulb.find);
+  bulb.found = true;
+  finds[id]++;
+  const { middle: [x, y], radius } = tableLayout();
+  floatText(x, y - radius * 1.15, word);
+  playSound(id);
+  if (id !== "worm") addSparks(x, y, 18, id === "gold" ? ["#ffd447", "#fff3b0", "#ffb300"] : ["#ffffff", "#ffe9c2"], true);
+  save();
+};
+
+// It jumps out and goes back to the garden, where it is good for the soil
+const freeWorm = (bulb, at) => {
+  const from = fromBulb(at);
+  const { middle: [x, y], radius } = tableLayout();
+  const side = from[0] < x ? -1 : 1;
+  worms.push({ from, to: [x + side * radius * 1.15, y + radius * 0.95], turn: side > 0 ? 0.4 : Math.PI - 0.4, age: 0 });
+  for (const p of plants) if (!p.dying) p.water = Math.min(MAX_WATER, p.water + WATER_SECONDS);
+  showFind(bulb);
+};
+
+const updateWorms = (dt) => {
+  for (const w of worms) w.age += dt;
+  worms = worms.filter((w) => w.age < WORM_SECONDS);
+};
+
+/* ---------- Drawing ---------- */
+
+// The head is at 0, 0 and looks to the right. bend goes on to make it crawl
+const drawWorm = (bend) => {
+  const body = Array.from({ length: 10 }, (_, k) => [-k * 5.5, Math.sin(bend - k * 0.75) * 3.6 * Math.min(1, 0.4 + k * 0.2)]);
+  const line = (points, color, width) => {
+    traceRoot(points);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.stroke();
+  };
+  ctx.lineCap = ctx.lineJoin = "round";
+  line(body, "#7d4238", 12);
+  line(body, "#e7a091", 9);
+  line(body.slice(3, 5), "#f6c5b6", 9);
+  for (const side of [-1, 1]) oval(ctx, 1.5, body[0][1] + side * 2.3, 1.3, 1.5, "#2a1512");
+};
+
+const drawWorms = () => {
+  for (const { from, to, turn, age } of worms) {
+    const jump = Math.min(1, age / WORM_JUMP);
+    const far = Math.max(0, age - WORM_JUMP) * 48;
+    const x = lerp(from[0], to[0], jump) + Math.cos(turn) * far;
+    const y = lerp(from[1], to[1], jump) + Math.sin(turn) * far - Math.sin(jump * Math.PI) * 70;
+    ctx.save();
+    ctx.globalAlpha = 1 - ramp(age, WORM_SECONDS - 0.8, WORM_SECONDS);
+    ctx.translate(x, y);
+    ctx.rotate(turn);
+    if (jump === 1) oval(ctx, -22, 5, 30, 7, "rgba(40, 14, 14, 0.18)");
+    drawWorm(age * 9);
+    ctx.restore();
+  }
+};
+
+// Two that grew together, with their tips near each other so that both fit
+// under the same peel
+const drawTwins = () => {
+  for (const side of [1, -1]) {
+    ctx.save();
+    ctx.translate(side * 0.37, 0.08);
+    ctx.rotate(side * -0.24);
+    ctx.scale(side > 0 ? 0.56 : 0.63, side > 0 ? 0.82 : 0.92);
+    drawCleanBulb();
+    ctx.restore();
+  }
+};
+
+// What is under the peel of the bulb in the middle
+const drawInside = (bulb, time) => {
+  if (bulb.find === "twin" && bulb.found) {
+    drawTwins();
+    return;
+  }
+  const gold = bulb.find === "gold";
+  drawCleanBulb(gold);
+  if (!gold) return;
+  for (let i = 0; i < 4; i++) {
+    const y = [-0.45, 0.1, 0.5, -0.1][i];
+    const blink = Math.max(0, Math.sin(time * 2.1 + i * 1.7));
+    drawStar([0.12, -0.6, 0.35, 0.62][i] * widthAt(y), y, 0.13 * blink, "#fffbe0");
+  }
+};
+
+// Something shines between the pieces of a peel that has gold under it
+const drawGleam = ({ peel }, bulb, time) => {
+  if (bulb.find !== "gold" || bulb.found || !bulb.washed) return;
+  const piece = peel.findLast((p) => !p.done && p.from > -1.5);
+  const blink = Math.max(0, Math.sin(time * 1.9)) ** 6;
+  if (piece) drawStar(Math.sin(piece.from) * widthAt(-0.15), -0.15, 0.16 * blink, "#ffe27a");
+};
+
+// A piece of cloth sewn on the blanket
+const drawPatch = ([x, y], size, turn, title, draw) => {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(size, size);
+  ctx.rotate(turn);
+  ctx.fillStyle = "rgba(60, 16, 16, 0.25)";
+  ctx.fillRect(-46, -25, 96, 56);
+  ctx.fillStyle = "#fdf3dc";
+  ctx.fillRect(-48, -28, 96, 56);
+  ctx.strokeStyle = "#b8393d";
+  ctx.lineWidth = 1.6;
+  ctx.setLineDash([5, 3.5]);
+  ctx.strokeRect(-44, -24, 88, 48);
+  ctx.setLineDash([]);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#7a2a2c";
+  ctx.font = "bold 11px sans-serif";
+  ctx.fillText(title, 0, -16);
+  draw();
+  ctx.restore();
+};
+
+const FIND_ICONS = {
+  gold: () => {
+    ctx.scale(7.5, 7.5);
+    drawCleanBulb(true);
+  },
+  twin: () => {
+    ctx.scale(8.5, 8.5);
+    drawTwins();
+  },
+  worm: () => {
+    ctx.scale(0.38, 0.38);
+    ctx.translate(25, 0);
+    drawWorm(1);
+  },
+};
+
+// The best combo at one corner of the blanket, the finds at the other
+const drawPatches = ({ patches: [left, right], patchSize }) => {
+  const pop = calm.matches || !combo.record ? 0 : combo.pop * 0.12;
+  drawPatch(left, patchSize * (1 + pop), -0.05, "Best combo", () => {
+    ctx.fillStyle = combo.record ? "#d9661f" : "#3f2a1a";
+    ctx.font = "bold 20px sans-serif";
+    ctx.fillText(combo.best ? `×${combo.best}` : "–", 0, 7);
+  });
+  drawPatch(right, patchSize, 0.04, "Rare finds", () => {
+    FINDS.forEach(({ id }, i) => {
+      ctx.save();
+      ctx.translate((i - 1) * 28, 2);
+      ctx.save();
+      ctx.globalAlpha = finds[id] ? 1 : 0.22; // still to be found
+      FIND_ICONS[id]();
+      ctx.restore();
+      ctx.fillStyle = "#3f2a1a";
+      ctx.font = "bold 10px sans-serif";
+      ctx.fillText(finds[id] || "?", 0, 15);
+      ctx.restore();
+    });
+  });
+};

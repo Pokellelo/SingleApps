@@ -8,7 +8,10 @@ const COMBO_FULL = 30; // no faster after this
 const COMBO_WORDS = { 8: "Nice rhythm!", 16: "Faster!", 30: "In the flow! ✨", 60: "Bulb master! 👑" };
 const MOST_SPARKS = 180;
 
-const combo = { count: 0, left: 0, pop: 0 };
+const RECORD_FROM = 10; // shorter ones are not worth a message
+
+// best is saved, record is true while the best one is getting longer
+const combo = { count: 0, left: 0, pop: 0, best: 0, record: false };
 let sparks = []; // { x, y, vx, vy, age, life, size, color, star } in px
 
 const comboTime = () => (table.byKeys ? COMBO_SECONDS_KEYS : COMBO_SECONDS);
@@ -17,6 +20,7 @@ const comboSpeed = () => 1 + 1.2 * comboPace();
 
 const stopCombo = () => {
   combo.count = combo.left = combo.pop = 0;
+  combo.record = false;
   sparks = [];
   stopMusic();
 };
@@ -25,7 +29,10 @@ const stopCombo = () => {
 // piece of peel is being pulled, or the next bulb is on its way
 const updateCombo = (dt, working) => {
   if (!working) combo.left -= dt;
-  if (combo.left <= 0) combo.count = 0;
+  if (combo.left <= 0) {
+    combo.count = 0;
+    combo.record = false;
+  }
   combo.pop = Math.max(0, combo.pop - dt * 5);
   updateMusic(combo.count, comboPace());
   for (const s of sparks) {
@@ -48,7 +55,13 @@ const addHit = (done) => {
   combo.pop = 1;
   addNote(Math.round(done * 9));
   if (coarsePointer.matches && navigator.vibrate) navigator.vibrate(8);
-  return COMBO_WORDS[combo.count];
+  if (combo.count <= combo.best) return COMBO_WORDS[combo.count];
+  const first = !combo.record && combo.best >= RECORD_FROM;
+  combo.best = combo.count;
+  if (!first) return COMBO_WORDS[combo.count];
+  combo.record = true;
+  playSound("record");
+  return "New best combo! 🏆";
 };
 
 const addSparks = (x, y, count, colors, star = false) => {
@@ -70,6 +83,16 @@ const addSparks = (x, y, count, colors, star = false) => {
 
 /* ---------- Drawing ---------- */
 
+const drawStar = (x, y, r, color) => {
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * TAU, far = i % 2 ? r * 0.28 : r;
+    ctx.lineTo(x + Math.cos(a) * far, y + Math.sin(a) * far);
+  }
+  ctx.fillStyle = color;
+  ctx.fill();
+};
+
 const drawSparks = () => {
   for (const { x, y, age, life, size, color, star } of sparks) {
     const left = 1 - age / life;
@@ -77,14 +100,7 @@ const drawSparks = () => {
       oval(ctx, x, y, size * left, size * left, color);
       continue;
     }
-    const r = size * Math.sin(Math.min(1, left * 1.4) * Math.PI * 0.5);
-    ctx.beginPath();
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * TAU, far = i % 2 ? r * 0.28 : r;
-      ctx.lineTo(x + Math.cos(a) * far, y + Math.sin(a) * far);
-    }
-    ctx.fillStyle = color;
-    ctx.fill();
+    drawStar(x, y, size * Math.sin(Math.min(1, left * 1.4) * Math.PI * 0.5), color);
   }
 };
 

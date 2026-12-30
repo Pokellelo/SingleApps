@@ -20,15 +20,16 @@ const gardenB = document.getElementById("btn-garden");
 const dirtyD = document.getElementById("dirty");
 const cleanD = document.getElementById("clean");
 
-// { cm, seed, dirt, roots, peel, washed, cut, peeled }. dirt, roots and peel go
-// from 0 to 2, cut and peeled are the numbers of the parts that are done
+// { cm, seed, dirt, roots, peel, washed, cut, peeled, find, found }. dirt, roots
+// and peel go from 0 to 2, cut and peeled are the numbers of the parts that are
+// done, and find is what it hides, see finds.js
 let dirtyBulbs = [];
 
 const table = {
   bulb: null, // the one in the middle, it is also the first of dirtyBulbs
   parts: null, // its clods, roots and pieces of peel, see partsOf()
   enter: 1, // 0 in the basket, 1 in the middle
-  leaving: null, // { cm, age }, flying to the clean basket
+  leaving: null, // { cm, age, gold, twin }, flying to the clean basket. twin is a cm
   loose: [], // roots and peel that were taken off
   drops: [],
   pointer: null, // [x, y] on the screen
@@ -49,7 +50,7 @@ const makeDirty = (cm) => {
     const roll = Math.random();
     return roll < 0.42 ? 0 : roll < 0.78 ? 1 : 2;
   };
-  return { cm, seed: Math.random(), dirt: level(), roots: level(), peel: level(), washed: false, cut: [], peeled: [] };
+  return { cm, seed: Math.random(), dirt: level(), roots: level(), peel: level(), washed: false, cut: [], peeled: [], find: hideFind(), found: false };
 };
 
 /* ---------- The parts of a bulb ---------- */
@@ -84,6 +85,11 @@ const partsOf = (bulb) => {
     const y = lerp(-0.75, 0.8, rand(seed, i + 10));
     const x = Math.sin(lerp(-1.2, 1.2, rand(seed, i + 50))) * widthAt(y);
     clods.push({ x, y, size: 0.13 + 0.17 * rand(seed, i + 90), turn: rand(seed, i + 130) * TAU, left: bulb.washed ? 0 : 1 });
+  }
+  if (bulb.find === "worm" && !bulb.found) {
+    // under a big one, near the front
+    const hiding = clods.reduce((a, c) => (c.size - Math.abs(c.x) * 0.1 > a.size - Math.abs(a.x) * 0.1 ? c : a));
+    hiding.worm = hiding.turn;
   }
 
   const roots = [];
@@ -136,6 +142,7 @@ const openTable = () => {
   tableKeys.clear();
   table.loose = [];
   table.drops = [];
+  worms = [];
   table.down = false;
   table.shake = table.shine = table.bump = 0;
   stopCombo();
@@ -163,11 +170,13 @@ const reward = (step, at, colors) => {
 
 const finishIfClean = () => {
   if (!isClean()) return;
-  const { cm } = table.bulb;
+  const { cm, find } = table.bulb;
   dirtyBulbs.shift();
-  table.leaving = { cm, age: 0 };
+  table.leaving = { cm, age: 0, gold: find === "gold", twin: find === "twin" ? cm * TWIN_SIZE : 0 };
+  if (table.leaving.twin) bulbBox[sizeOfCm(table.leaving.twin).id]++;
   const [x, y] = tableLayout().middle;
-  floatText(x, y - 60, `✨ Clean ${sizeOfCm(cm).name.toLowerCase()} bulb`);
+  const words = { gold: "golden bulb", twin: "twin bulbs, +2" }[find] || `${sizeOfCm(cm).name.toLowerCase()} bulb`;
+  floatText(x, y - 60, `✨ Clean ${words}`);
   addSparks(x, y, 26, ["#fff6c8", "#ffffff", "#ffd86b"], true);
   playSound("clean");
   takeBulb();
@@ -185,6 +194,7 @@ const pourAt = ([x, y], seconds) => {
       c.left = 0;
       playSound("plop");
       reward("dirt", [c.x, c.y], ["#4a2f1c", "#6b4830", "#9fd8f2"]);
+      if (c.worm !== undefined) freeWorm(table.bulb, [c.x, c.y]);
     }
     left += c.left;
   }
@@ -242,6 +252,9 @@ const takePeel = (piece, [dx, dy]) => {
   table.loose.push({ piece, x: dx, y: dy, vx: (dx / l) * 2.4, vy: (dy / l) * 2.4, turn: dx * 0.5, spin: dx > 0 ? 2 : -2, age: 0 });
   playSound("rip");
   reward("peel", [Math.sin((piece.from + piece.to) / 2) * 0.9, 0], ["#e8bd84", "#b98149", "#fff0cc"]);
+  // under the last layer
+  const { bulb } = table;
+  if (!piece.layer && !bulb.found && (bulb.find === "gold" || bulb.find === "twin")) showFind(bulb);
   finishIfClean();
 };
 
@@ -414,6 +427,7 @@ const updateTable = (dt) => {
   }
   setWater(water);
   updateCombo(dt, working);
+  updateWorms(dt);
   for (const d of table.drops) {
     d.age += dt;
     d.x += d.vx * dt;
@@ -446,7 +460,11 @@ const tableLayout = () => {
   const by = wide ? top + height * 0.5 : top + basket * 1.25;
   const unitSize = wide ? Math.min(height * 0.27, width * 0.12) : Math.min(width * 0.25, height * 0.2);
   const cm = table.bulb ? table.bulb.cm : 6;
+  const patchSize = wide && !low ? Math.min(1.3, width / 900) : 1;
+  const px = Math.min(width * 0.96, 1120) / 2 - 56 * patchSize, py = top + height - 36 * patchSize;
   return {
+    patchSize,
+    patches: [[cx - px, py], [cx + px, py]],
     cx, cy: top + height / 2, width, height, basket,
     baskets: [[cx - side, by], [cx + side, by]],
     middle: [cx, wide ? top + height * 0.46 : top + height * 0.62],
@@ -589,17 +607,17 @@ const drawClod = ({ x, y, size, turn, left }, edge = null) => {
 };
 
 // The skin that is under the dirty peel
-const drawCleanBulb = () => {
+const drawCleanBulb = (gold = false) => {
   traceBulb();
-  ctx.fillStyle = roundColor([255, 246, 222], [204, 164, 116]);
+  ctx.fillStyle = gold ? roundColor([255, 226, 104], [206, 128, 16]) : roundColor([255, 246, 222], [204, 164, 116]);
   ctx.fill();
-  ctx.strokeStyle = "rgba(120, 84, 48, 0.6)";
+  ctx.strokeStyle = gold ? "rgba(130, 76, 8, 0.7)" : "rgba(120, 84, 48, 0.6)";
   ctx.lineWidth = 0.02;
   ctx.stroke();
-  drawVeins(-Math.PI / 2, Math.PI / 2, 9, "rgba(160, 112, 70, 0.32)");
+  drawVeins(-Math.PI / 2, Math.PI / 2, 9, gold ? "rgba(150, 84, 6, 0.4)" : "rgba(160, 112, 70, 0.32)");
   oval(ctx, -0.42, -0.18, 0.1, 0.3, "rgba(255, 255, 255, 0.6)", 0.2);
   // where the roots were
-  oval(ctx, 0, BULB_BOTTOM - 0.04, 0.32, 0.07, "#b98d5c");
+  oval(ctx, 0, BULB_BOTTOM - 0.04, 0.32, 0.07, gold ? "#a8680f" : "#b98d5c");
 };
 
 // A light edge around what can be done now
@@ -610,9 +628,9 @@ const drawEdges = ({ peel }, { washed }, light) => {
   const over = at && !table.tool && isOnBulb(at) && toolAt(at) === "hand" && peelAt(at);
   if (over) traceBulb(over.from, over.to, 1.035 + over.layer * 0.03, table.bulb.seed + over.id * 0.37);
   else {
-    const outer = peel.findLast((p) => !p.done);
-    if (!outer) return;
-    traceBulb(-Math.PI / 2, Math.PI / 2, 1.035 + outer.layer * 0.03);
+    const left = peel.filter((p) => !p.done);
+    if (!left.length) return;
+    traceBulb(Math.min(...left.map((p) => p.from)), Math.max(...left.map((p) => p.to)), 1.035 + left.at(-1).layer * 0.03);
   }
   ctx.strokeStyle = light;
   ctx.lineWidth = over ? 0.035 : 0.022;
@@ -665,14 +683,19 @@ const drawWorkBulb = ({ middle: [x, y], radius, baskets }, time) => {
   oval(ctx, 0.12, 0.12, 1.12, 1, "rgba(40, 14, 14, 0.28)");
   if (dirt > 0) oval(ctx, 0.05, 0.2, 1.45 * dirt, 1.25 * dirt, `rgba(80, 120, 150, ${0.16 * dirt})`); // wet cloth
 
+  // the dirt over a worm shakes now and then
+  const hiding = calm.matches ? null : parts.clods.find((c) => c.worm !== undefined);
+  if (hiding) hiding.turn = hiding.worm + (Math.sin(time * 1.8) > 0.4 ? 0.16 * Math.sin(time * 24) : 0);
+
   const light = `rgba(255, 250, 214, ${0.62 + 0.2 * Math.sin(time * 4)})`;
   if (bulb.washed) drawEdgesUnder(parts, bulb, light);
   for (const root of parts.roots) drawRoot(root.done ? root.points.slice(0, 2) : root.points, 1 - dirt);
-  drawCleanBulb();
+  drawInside(bulb, time);
   for (const piece of parts.peel) if (!piece.done && (!pull || pull.piece !== piece)) drawPeelPiece(piece, bulb.seed);
   if (!bulb.washed) drawEdgesUnder(parts, bulb, light);
   for (const clod of parts.clods) drawClod(clod);
   drawEdges(parts, bulb, light);
+  drawGleam(parts, bulb, time);
   if (dirt > 0.3 && !parts.peel.every((p) => p.done)) {
     // small drops that stay on the wet peel
     for (let i = 0; i < 12; i++) {
@@ -705,12 +728,12 @@ const drawLoose = ({ middle: [x, y], radius }) => {
   }
 };
 
-const drawMiniBulb = (x, y, size, turn, bulb) => {
+const drawMiniBulb = (x, y, size, turn, bulb, gold) => {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(size, size);
   ctx.rotate(turn);
-  if (!bulb) drawCleanBulb();
+  if (!bulb) drawCleanBulb(gold);
   else {
     for (let i = 0; i < 4 + bulb.roots * 2; i++) {
       const t = (i + 0.5) / (4 + bulb.roots * 2) - 0.5;
@@ -749,10 +772,10 @@ const drawBasket = ([x, y], r, bulbs, label) => {
   }
   oval(ctx, x, y, r * 0.78, r * 0.74, "#5a3818");
   oval(ctx, x + r * 0.03, y + r * 0.05, r * 0.72, r * 0.67, "#6f4822");
-  bulbs.forEach(({ cm, bulb }, i) => {
+  bulbs.forEach(({ cm, bulb, gold }, i) => {
     const a = i * 2.39996 + 0.6;
     const far = 0.44 * Math.sqrt((i + 0.3) / Math.max(4, bulbs.length)) * r;
-    drawMiniBulb(x + Math.cos(a) * far, y + Math.sin(a) * far, r * 0.26 * bulbScale(cm), a * 1.7, bulb);
+    drawMiniBulb(x + Math.cos(a) * far, y + Math.sin(a) * far, r * 0.26 * bulbScale(cm), a * 1.7, bulb, gold);
   });
   // the handle goes over
   ctx.beginPath();
@@ -783,7 +806,10 @@ const IN_BASKET = 11; // the ones that are drawn
 const cleanInBasket = () => {
   const left = { ...bulbBox };
   for (const { cm } of dirtyBulbs) left[sizeOfCm(cm).id]--;
-  if (table.leaving) left[sizeOfCm(table.leaving.cm).id]--; // still in the air
+  // still in the air
+  const { cm: flying, twin, gold } = table.leaving || {};
+  if (flying) left[sizeOfCm(flying).id]--;
+  if (twin) left[sizeOfCm(twin).id]--;
   const list = [];
   // some of each size
   while (list.length < IN_BASKET && Object.values(left).some((n) => n > 0))
@@ -792,7 +818,9 @@ const cleanInBasket = () => {
         left[id]--;
         list.push({ cm: from + 0.7 });
       }
-  return list.slice(0, IN_BASKET);
+  // the golden ones are over the others
+  const golden = finds.gold - (gold ? 1 : 0) - (table.bulb && table.bulb.find === "gold" && table.bulb.found ? 1 : 0);
+  return list.slice(0, IN_BASKET).reverse().map((bulb, i, all) => ({ ...bulb, gold: i >= all.length - golden }));
 };
 
 // The mouse has its own hand, this one is for the keys
@@ -885,6 +913,7 @@ const drawTable = (time) => {
   ctx.fillStyle = placePattern(grassPattern);
   ctx.fillRect(0, 0, viewW, viewH);
   drawBlanket(place);
+  drawPatches(place);
   const waiting = dirtyBulbs.slice(1); // the first one is in the middle
   drawBasket(place.baskets[0], place.basket, waiting.slice(0, IN_BASKET).map((bulb) => ({ cm: bulb.cm, bulb })), `Dirty ${dirtyBulbs.length}`);
   const bump = calm.matches ? 0 : Math.sin(table.bump * Math.PI) * 0.07;
@@ -894,13 +923,18 @@ const drawTable = (time) => {
   drawWorkBulb(place, time);
   drawLoose(place);
   if (table.leaving) {
-    const { cm, age } = table.leaving;
-    const t = ramp(age, 0.35, 1);
+    const { cm, age, gold, twin } = table.leaving;
     const [x, y] = place.middle, [bx, by] = place.baskets[1];
-    const size = place.unitSize * bulbScale(cm);
-    drawHalo(x, y, size * 2, "255, 246, 190", 0.8 * (1 - t));
-    drawMiniBulb(lerp(x, bx, t), lerp(y, by, t) - Math.sin(t * Math.PI) * 60, lerp(size, place.basket * 0.26, t), TILT + t * 2, null);
+    const fly = (cm, t, side) => {
+      const size = place.unitSize * bulbScale(cm) * (side ? 0.75 : 1);
+      const px = x + side * size * 0.8;
+      if (side <= 0) drawHalo(x, y, size * 2, "255, 246, 190", 0.8 * (1 - t));
+      drawMiniBulb(lerp(px, bx, t), lerp(y, by, t) - Math.sin(t * Math.PI) * 60, lerp(size, place.basket * 0.26, t), TILT + t * 2, null, gold);
+    };
+    fly(cm, ramp(age, 0.35, 1), twin ? -1 : 0);
+    if (twin) fly(twin, ramp(age, 0.2, 0.85), 1);
   }
+  drawWorms();
   for (const d of table.drops)
     oval(ctx, d.x, d.y, 3, d.vx ? 3 : 8, d.mud ? "rgba(96, 62, 36, 0.8)" : "rgba(130, 205, 245, 0.85)");
   drawSparks();
@@ -921,7 +955,7 @@ const updateTablePanel = () => {
   const open = view === "clean";
   setText(dirtyD, dirtyBulbs.length);
   setText(cleanD, bulbTotal() - dirtyBulbs.length);
-  gardenB.hidden = soundB.hidden = !open;
+  gardenB.hidden = !open;
   washStepsD.hidden = !open || !table.bulb;
   if (!open || !table.bulb) return;
   const progress = progressOf(table.parts);
@@ -934,9 +968,10 @@ const updateTablePanel = () => {
 
 const tableTitle = () => {
   if (!table.bulb) return ["All the bulbs are clean!", ""];
-  const { cm, dirt, roots, peel } = table.bulb;
+  const { cm, dirt, roots, peel, find, found } = table.bulb;
+  const special = found ? { gold: "Golden ", twin: "Twin " }[find] || "" : "";
   return [
-    `${sizeOfCm(cm).name} bulb · ${cm.toFixed(1)} cm`,
+    `${special}${special ? sizeOfCm(cm).name.toLowerCase() : sizeOfCm(cm).name} bulb · ${cm.toFixed(1)} cm`,
     [DIRTY_WORDS.dirt[dirt], DIRTY_WORDS.roots[roots], DIRTY_WORDS.peel[peel]].join(" · "),
   ];
 };

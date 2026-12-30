@@ -1,5 +1,6 @@
-// Small soft sounds for the cleaning table, made here without any files. The
-// notes wait for the next beat, so everything that is done sounds like music.
+// Small soft sounds, made here without any files. These are the ones of the
+// cleaning table, where the notes wait for the next beat, so everything that is
+// done sounds like music. The ones of the garden are in ambience.js.
 
 const SOUND_KEY = "allium-sound";
 const NOTE_STEPS = [0, 2, 4, 7, 9]; // five notes that sound good in any order
@@ -14,6 +15,17 @@ try {
   soundOn = localStorage.getItem(SOUND_KEY) !== "off";
 } catch (e) {}
 
+// Noise that never stops, it is only turned up and down
+const playForever = (type, pitch, Q, to) => {
+  const { audio, noise } = sound;
+  const source = new AudioBufferSourceNode(audio, { buffer: noise, loop: true });
+  const filter = new BiquadFilterNode(audio, { type, frequency: pitch, Q });
+  const volume = new GainNode(audio, { gain: 0 });
+  source.connect(filter).connect(volume).connect(to);
+  source.start();
+  return { filter, volume };
+};
+
 // Browsers only allow it after a click or a key
 const startSound = () => {
   if (!soundOn || !window.AudioContext) return;
@@ -25,20 +37,15 @@ const startSound = () => {
     const noise = audio.createBuffer(1, audio.sampleRate * 2, audio.sampleRate);
     const data = noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-
-    // the water never stops, it is only turned up and down
-    const source = new AudioBufferSourceNode(audio, { buffer: noise, loop: true });
-    const filter = new BiquadFilterNode(audio, { type: "bandpass", frequency: 900, Q: 0.6 });
-    const volume = new GainNode(audio, { gain: 0 });
-    source.connect(filter).connect(volume).connect(out);
-    source.start();
-    sound = { audio, out, noise, water: { filter, volume, now: "" } };
+    sound = { audio, out, noise };
+    sound.water = { ...playForever("bandpass", 900, 0.6, out), now: "" };
   }
-  if (sound.audio.state === "suspended") sound.audio.resume();
+  if (sound.audio.state !== "running") sound.audio.resume();
 };
+for (const type of ["click", "pointerup", "keydown"]) window.addEventListener(type, startSound);
 
-const playTone = (pitch, at, length, volume, bend = 1, type = "sine") => {
-  const { audio, out } = sound;
+const playTone = (pitch, at, length, volume, bend = 1, type = "sine", to = sound.out) => {
+  const { audio } = sound;
   const tone = new OscillatorNode(audio, { type, frequency: pitch });
   const gain = new GainNode(audio, { gain: 0 });
   tone.frequency.setValueAtTime(pitch, at);
@@ -46,7 +53,7 @@ const playTone = (pitch, at, length, volume, bend = 1, type = "sine") => {
   gain.gain.setValueAtTime(0, at);
   gain.gain.linearRampToValueAtTime(volume, at + 0.005);
   gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
-  tone.connect(gain).connect(out);
+  tone.connect(gain).connect(to);
   tone.start(at);
   tone.stop(at + length);
 };
@@ -92,6 +99,17 @@ const SOUNDS = {
     [5, 7, 8, 10, 12].forEach((step, i) => playNote(step, now + 0.12 + i * 0.07, 0.28));
     for (const step of [5, 8, 12]) playTone(pitchOf(step), now + 0.5, 1.3, 0.08);
   },
+  // the rare finds, see finds.js
+  gold: (now) => {
+    for (let i = 0; i < 9; i++) playNote(5 + i, now + 0.05 + i * 0.055, 0.2);
+    for (const step of [10, 12, 14]) playTone(pitchOf(step), now + 0.55, 1.6, 0.07);
+  },
+  twin: (now) => [7, 9, 7, 9, 12].forEach((step, i) => playNote(step, now + 0.05 + i * 0.1 + (i > 1 ? 0.08 : 0), 0.24)),
+  worm: (now) => {
+    playTone(240, now, 0.22, 0.3, 3);
+    playTone(620, now + 0.2, 0.2, 0.2, 0.5);
+  },
+  record: (now) => [7, 10, 12, 15].forEach((step, i) => playNote(step, now + 0.1 + i * 0.09, 0.24)),
   basket: (now) => {
     playTone(150, now, 0.16, 0.5, 0.55);
     playNoise(700, now, 0.06, 0.25);

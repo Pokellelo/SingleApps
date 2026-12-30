@@ -1,7 +1,8 @@
 // The garden: every bulb goes through STAGES over and over, and each time it
 // finishes it leaves a smaller bulb at its side. The drawing is in plant.js, the
 // side view in underground.js, the rain in weather.js, the shovel in shovel.js, the
-// table to clean the bulbs in cleaning.js, and the insects in bugs.js, pests.js,
+// table to clean the bulbs in cleaning.js, the sounds in sound.js and ambience.js,
+// and the insects in bugs.js, pests.js,
 // bugs3d.js and pov.js.
 
 const SAVE_KEY = "allium-save";
@@ -34,7 +35,7 @@ const flowersD = document.getElementById("flowers");
 const flowersWordD = document.getElementById("flowersWord");
 const bulbSizeD = document.getElementById("bulbSize");
 const bloomingD = document.getElementById("blooming");
-const viewButtons = [...document.querySelectorAll("#views button")];
+const viewButtons = [...document.querySelectorAll("#views [data-view]")];
 const pestsD = document.getElementById("pests");
 const rainD = document.getElementById("rain");
 const daytimeD = document.getElementById("daytime");
@@ -167,6 +168,7 @@ const growPlant = (p, dt) => {
 
   if (stage < BLOOM_STAGE && p.growth === BLOOM_STAGE) {
     flowers++;
+    playBloom(p);
     floatAt(p, "+1 flower");
   }
   if (p.growth === SPLIT_STAGE) p.splitAngle = freeAngle(p);
@@ -475,6 +477,8 @@ const save = () => {
     flowers,
     bulbs: bulbBox,
     dirty: dirtyBulbs.map((b) => ({ ...b, seed: Math.round(b.seed * 10000) / 10000 })),
+    best: combo.best,
+    finds,
     clock: round(daytime.clock),
     selected: alive.indexOf(selected),
     plants: alive.map((p) => ({
@@ -500,6 +504,8 @@ const newGarden = () => {
   flowers = 0;
   bulbBox = emptyBox();
   dirtyBulbs = [];
+  finds = noFinds();
+  combo.best = 0;
 };
 
 // Saves from the emoji version were only the number of alliums
@@ -537,8 +543,12 @@ const load = () => {
       flowers = data.flowers ?? Math.max(0, (data.count || 1) - 1) + plants.filter((p) => p.growth >= BLOOM_STAGE).length;
       for (const { id } of BULB_SIZES) bulbBox[id] = (data.bulbs && data.bulbs[id]) || 0;
       // the bulbs from before they had to be cleaned are all dirty
-      dirtyBulbs = data.dirty || BULB_SIZES.flatMap(({ id, from }) =>
+      const dirty = data.dirty || BULB_SIZES.flatMap(({ id, from }) =>
         Array.from({ length: bulbBox[id] }, () => makeDirty(Math.max(2.8, from + 0.4))));
+      // the ones from before the rare finds get their chance too
+      dirtyBulbs = dirty.map((b) => (b.find === undefined ? { ...b, find: hideFind(), found: false } : b));
+      combo.best = data.best || 0;
+      for (const { id } of FINDS) finds[id] = (data.finds && data.finds[id]) || 0;
       if (data.clock >= 0 && data.clock <= 1) daytime.clock = data.clock;
       selected = plants[data.selected];
     }
@@ -583,6 +593,7 @@ const frame = (now) => {
   updateDrops(dt);
   updateDigs(dt);
   if (view === "clean") updateTable(dt);
+  updateAmbience(dt);
   if (player) {
     watchSpeed(dt);
     drawPov(dt);

@@ -2,6 +2,15 @@
 // To add an app, add an entry here (ref is relative to index.html).
 const apps = [
   {
+    name: "Carmod",
+    ref: "carmod/carmod.html",
+    text: "Pick a JDM or muscle car and change everything on it, in 3D",
+    icon: "🏎️",
+    color: "#e5383b",
+    tag: "tool",
+    isNew: true,
+  },
+  {
     name: "Sheet Helper",
     ref: "sheethelper/sheethelper.html",
     text: "Open piano sheet music and follow it in time with a moving cursor",
