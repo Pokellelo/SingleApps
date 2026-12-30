@@ -5,7 +5,7 @@
 // the most first.
 
 const PICTURE_MS = 2; // to draw them again, in each frame
-const NEW_PICTURE_MS = 9; // when there are plants that do not have one yet
+const NEW_PICTURE_MS = 16; // when there are plants that do not have one yet
 const LOOK_WAIT = 160, SHADOW_WAIT = 450; // ms until it is looked at again, the plants grow slowly
 const SHADOW_COLOR = "rgb(14, 13, 30)";
 
@@ -58,13 +58,13 @@ const FROM_ABOVE = { sin: 1, cos: 0, turnSin: 0, turnCos: 1 };
 const sizeOfPlant = (p, shape) => {
   let leaf = 0;
   for (let i = 0; i < p.leaves; i++) leaf = Math.max(leaf, 0.5 + 0.7 * rand(p.leafSeed, i * 11 + 2));
-  leaf *= 2.4 * p.size * shape.leaf;
+  leaf *= LEAF_LENGTH * p.size * shape.leaf;
   const stem = stemHeight(p, shape);
-  const head = Math.max(HEAD_RADIUS * p.size * shape.head, 0.21 * p.size * shape.bud);
+  const head = Math.max(HEAD_RADIUS * p.size * shape.head, BUD_RADIUS * p.size * shape.bud);
   const offset = p.growth >= 7 ? 2 * BULB_RADIUS * OFFSET_SIZE : 0;
   return {
     side: 0.12 + Math.max(leaf + 0.1, shape.bulb * 1.9, shape.bulb + offset, head * 1.2 + stem * 0.25),
-    high: shape.base + Math.max(leaf, stem + 2.7 * 0.21 * p.size * shape.bud, shape.bulb) + 0.1,
+    high: shape.base + Math.max(leaf, stem + 2.7 * BUD_RADIUS * p.size * shape.bud, shape.bulb) + 0.1,
     head,
   };
 };
@@ -116,7 +116,7 @@ const updatePictures = (plants, withShadows) => {
   const liveHeads = plants.length <= 10;
   const turn = `${Math.round(orbit.yaw * 90)},${Math.round(orbit.pitch * 90)}`;
   const px = Math.max(1, Math.round(camera.scale / 20)) * 20; // for one unit
-  const above = { ...FROM_ABOVE, scale: camera.scale < 24 ? 20 : 48 };
+  const above = { ...FROM_ABOVE, scale: camera.scale < 24 ? 24 : 64 };
   const sun = daytime.shadow.map((v) => Math.round(v * 24)).join();
 
   // a turn of the camera changes all of them
@@ -132,9 +132,9 @@ const updatePictures = (plants, withShadows) => {
 
   const old = [];
   let isNew = false;
-  const check = (picture, key, scale, draw) => {
+  const check = (picture, key, scale, draw, isShadow = false) => {
     if (picture.key === key && Math.abs(scale / picture.scale - 1) < 0.09) return;
-    old.push({ picture, key, draw });
+    old.push({ picture, key, draw, isShadow });
     if (picture.drawn < 0) isNew = true;
   };
   for (const p of plants) {
@@ -147,17 +147,19 @@ const updatePictures = (plants, withShadows) => {
     const formAt = (px) => {
       const tall = px * p.size;
       return [
-        shape.bulb * px, shape.leaf * tall * 2.4, shape.spread * 40, shape.wilt * 20, shape.stem * tall * STEM_HEIGHT,
+        shape.bulb * px, shape.leaf * tall * LEAF_LENGTH, shape.spread * 40, shape.wilt * 20, shape.stem * tall * STEM_HEIGHT,
         shape.head * tall, shape.bud * tall * 0.3, shape.splitting * 30, p.growth >= 7 ? 1 + p.splitAngle * 20 : 0, p.leaves,
       ].map(Math.round).join() + `,${p.leafSeed}`;
     };
     const color = [shape.roots * 12, shape.age * 20, ramp(p.growth, 4.4, 5) * 12, p.wet * 6].map(Math.round).join();
     if (forLook) check(look, `${formAt(px)},${turn},${color},${isFar()},${liveHeads}`, camera.scale, () => drawLook(look, p, shape, liveHeads));
     if (forShadow)
-      check(shadow, `${formAt(above.scale / 2)},${sun}`, above.scale, () => withCamera(above, () => drawShadow(shadow, p, shape)));
+      check(shadow, `${formAt(above.scale / 2)},${sun}`, above.scale, () => withCamera(above, () => drawShadow(shadow, p, shape)), true);
   }
 
-  old.sort((a, b) => a.picture.drawn - b.picture.drawn);
+  // the new plants before the new shadows
+  const order = ({ picture, isShadow }) => (picture.drawn < 0 ? (isShadow ? -1 : -2) : picture.drawn);
+  old.sort((a, b) => order(a) - order(b));
   const end = now + (isNew ? NEW_PICTURE_MS : PICTURE_MS);
   for (const { picture, key, draw } of old) {
     if (performance.now() > end) {

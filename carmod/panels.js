@@ -1,6 +1,9 @@
 // Cuts the skin of body.js into the panels of the car: arches, doors, hood, trunk,
 // windows, lamps, grilles and air intakes. The groups and the materials go to Bins.
 
+// An intake of the front with a pattern, and not a radiator or a hole
+const hasPattern = (i) => ["mesh", "comb", "slats", "bars"].includes(i.m ?? "mesh");
+
 // Where each moving part turns: {at: [x, y, z], axis, open: angle in radians}
 const buildPanels = (skin, c, b, bins) => {
   const { L } = c;
@@ -104,10 +107,11 @@ const buildPanels = (skin, c, b, bins) => {
     if (h.drl !== false) lamps.push({ kind: "drl", shape: h });
   }
 
-  const intake = (from, i) => recess("body", from, frontShape(i), JSON.stringify(i), {
-    depth: i.depth ?? 0.045, material: i.m ?? "mesh", edge: i.edge ?? "black", ring: i.ring ?? 0, ringMaterial: i.ringM,
+  // changes: the material that takes the pattern that somebody chose
+  const intake = (from, i, changes) => recess("body", from, frontShape(i), JSON.stringify(i), {
+    depth: i.depth ?? 0.045, material: hasPattern(i) ? changes : i.m, edge: i.edge ?? "black", ring: i.ring ?? 0, ringMaterial: i.ringM,
   });
-  for (const i of c.grille ?? []) body = intake(body, i);
+  for (const i of c.grille ?? []) body = intake(body, i, "grille");
 
   for (const t of c.tail ?? []) {
     const f = backShape(t);
@@ -245,7 +249,9 @@ const buildPanels = (skin, c, b, bins) => {
     put(id, "trim", card.inside, { depth: 0.05, flip: true });
     const xh = lineX(door.front, 0.6);
     for (const [side, sign] of [["R", 1], ["L", -1]]) {
-      hinges[id + side] = { at: [xh, 0.6, sign * (skin.halfAt(xh) + 0.01)], axis: [0, 1, 0], open: sign * 1.08, delay: k * 0.12 };
+      hinges[id + side] = { at: [xh, 0.6, sign * (skin.halfAt(xh) + 0.01)], axis: [0, 1, 0], open: sign * 1.08, delay: k * 0.12,
+        // for the other ways to open: where its back edge and its top are
+        long: xh - lineX(door.rear, 0.6), top: [skin.railAt((xh + lineX(door.rear, 0.6)) / 2) - 0.6, skin.roofAt((xh + lineX(door.rear, 0.6)) / 2) - skin.halfAt(xh) - 0.01], last: k === c.doors.length - 1 };
     }
     const wall = (x, y) => skin.wallAt(skin.sOf(x), y);
     doors.push({ ...door, id, xf: lineX(door.front, 0.6), xr: lineX(door.rear, 0.6), handle: wall(lineX(door.rear, door.hy ?? 0.72) + 0.13, door.hy ?? skin.beltAt(lineX(door.rear, 0.7)) - 0.075) });
@@ -411,7 +417,7 @@ const buildPanels = (skin, c, b, bins) => {
   /* ---------- What the bumpers change ---------- */
 
   const kit = KITS_F[b.front];
-  for (const i of kit?.low ? kit.low(c) : c.low ?? []) front = intake(front, i);
+  for (const i of kit?.low ? kit.low(c) : c.low ?? []) front = intake(front, i, "intake");
   for (const [s, y, r] of c.fog ?? []) {
     if (kit?.low) continue;
     front = recess("body", front, frontShape({ c: [s, y, r] }), "fog" + [s, y, r], { depth: 0.02, material: "housing" });
@@ -470,12 +476,12 @@ const buildFloor = (skin, c, b, info, bins) => {
     prev = now;
   }
   for (const [x, r] of [[skin.xF, skin.archF], [skin.xR, skin.archR]]) {
-    const tub = new THREE.CylinderGeometry(r + 0.012, r + 0.012, 0.3, 40, 1, true, 0, Math.PI);
+    const tub = new THREE.CylinderGeometry(r + 0.012, r + 0.012, 0.3, 40, 1, true, -0.3, Math.PI + 0.6);
     const place = new THREE.Matrix4().makeRotationX(Math.PI / 2).premultiply(new THREE.Matrix4().makeRotationZ(0));
     const z = skin.halfAt(x) - 0.14;
     const m = new THREE.Matrix4().makeTranslation(x, skin.R, z).multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2)).multiply(new THREE.Matrix4().makeRotationY(-Math.PI / 2));
     bins.both("body", "under2", tub, m);
-    const disc = new THREE.CircleGeometry(r + 0.012, 32, 0, Math.PI);
+    const disc = new THREE.CircleGeometry(r + 0.012, 32, -0.3, Math.PI + 0.6);
     bins.both("body", "under2", disc, new THREE.Matrix4().makeTranslation(x, skin.R, z - 0.15));
   }
 };

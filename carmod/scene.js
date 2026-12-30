@@ -269,7 +269,7 @@ const shellOf = (c, b, deadline = Infinity) => {
 // The other pieces. Each one remembers what it read from the options and from the body,
 // and it is made again only when that changes. The bodies of a skin share them
 const PIECES = {
-  floor: buildFloor, parts: buildParts, lamps: buildLamps, cabin: buildInterior, engine: buildEngine,
+  floor: buildFloor, parts: buildParts, addons: buildAddons, lamps: buildLamps, cabin: buildInterior, engine: buildEngine,
   neon: (skin, c, b, info, bins) => {
     if (b.neon === "off") return;
     const y = 0.15;
@@ -327,10 +327,10 @@ const prepareCar = (c, b, ms) => {
 // memory of the graphics card
 let geometries = new Map();
 
-const NO_SHADOW = new Set(["glass", "glassSide", "lens", "neon", "cabinLed", "sticker", "leaf", "tireText"]);
+const NO_SHADOW = new Set(["glass", "glassSide", "lens", "neon", "cabinLed", "sticker", "logos", "leaf", "tireText"]);
 const OUTSIDE = new Set(["paint", "hood", "roof", "trunk", "kit", "part", "roofwing", "overfender", "tire", "tread"]);
 // The back of the metal and the small things: the reflection goes without them
-const BEHIND = new Set(["under", "headliner", "trim", "seam", "bolt", "disc", "caliper", "darkSteel", "tireText", "rubber", "sticker", "leaf", "housing", "bulb"]);
+const BEHIND = new Set(["under", "headliner", "trim", "seam", "bolt", "disc", "caliper", "darkSteel", "tireText", "rubber", "sticker", "logos", "leaf", "housing", "bulb"]);
 const meshOf = (name, geometry) => {
   if (!mats[name]) console.warn("No material", name);
   const mesh = new THREE.Mesh(geometry, mats[name] ?? mats.black);
@@ -424,6 +424,26 @@ const buildCar = (c, b) => {
     flare(at, b.headColor, 0.62);
     headAt.push(at);
   }
+  // the flames of the exhaust: hidden until somebody asks for them
+  const pipes = ((skin.ends ??= {})[b.exits + b.tip] ??= (() => {
+    const ends = [];
+    buildExhaust(skin, c, b, new Bins(), ends);
+    return ends;
+  })());
+  current.flames = pipes.map((place) => {
+    const g = new THREE.Group();
+    g.matrixAutoUpdate = false;
+    g.matrix.copy(place);
+    const inside = new THREE.Group();
+    for (const [geo, name] of flameShape()) inside.add(new THREE.Mesh(geo, mats[name]));
+    const light = new THREE.Sprite(new THREE.SpriteMaterial({ map: flareTexture, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    inside.add(light);
+    light.position.x = -0.1;
+    g.add(inside);
+    g.visible = false;
+    car.add(g);
+    return g;
+  });
   current.headAt = headAt.length ? headAt[0] : V(skin.toX(0.1), 0.6, 0.6);
 
   buildWheels();
@@ -447,7 +467,7 @@ const buildWheels = () => {
     const arch = rear ? skin.archR : skin.archF;
     const width = (c.tw + (rear ? c.twR ?? 0 : 0)) + b.offset * 0.012 + (b.fenders === "stock" ? 0 : 0.03);
     const key = width.toFixed(3);
-    const bins = (kinds[key] ??= wheelBins({ style: b.rim, inches, R, width, tire: b.tire, dish: b.dish * 0.016 }));
+    const bins = (kinds[key] ??= wheelBins({ style: b.rim, inches, R, width, tire: b.tire, dish: b.dish * 0.016, brakes: b.brakes }));
     const zBody = skin.wallAt(skin.sOf(x), skin.R + arch + 0.02).at.z;
     const zFace = zBody - 0.03 + b.offset * 0.014 + (b.fenders === "bolt" ? 0.045 : 0);
     for (const s of [1, -1]) {
@@ -520,7 +540,20 @@ const paintCar = () => {
   const smoked = b.tails === "smoked";
   const clear = b.tails === "clear";
   mats.lensRed.color.set(clear ? 0xd5d8da : smoked ? 0x2a0506 : 0x960a10);
+  for (const m of SEQUENCE) m.color.copy(mats.lensRed.color);
   mats.lensAmber.color.set(clear ? 0xe5e2dc : smoked ? 0x3a2008 : 0xe8720c);
+  // the patterns of the grille, and of the intakes under it
+  const kit = KITS_F[b.front];
+  const kindOf = (list) => list?.find(hasPattern)?.m ?? "mesh";
+  for (const [m, first] of [[mats.grille, kindOf(c.grille)], [mats.intake, kindOf(kit?.low ? kit.low(c) : c.low)]]) {
+    const kind = b.grille === "stock" ? first : b.grille;
+    m.map = GRILLES[kind];
+    [m.roughness, m.metalness] = { bright: [0.2, 0.9], plain: [0.25, 0], slats: [0.4, 0.4], bars: [0.4, 0.4] }[kind] ?? [0.6, 0.3];
+  }
+  const fire = FLAMES[b.flame] ?? FLAMES.orange;
+  mats.flame.color.set(fire[0]);
+  mats.flameCore.color.set(fire[1]);
+  for (const f of current.flames) f.children[0].children[2].material.color.set(fire[0]);
   mats.lens.opacity = b.headTint === "yellow" ? 0.5 : b.headTint === "smoked" ? 0.55 : 0.16;
   mats.lens.color.set(b.headTint === "yellow" ? 0xffd21c : b.headTint === "smoked" ? 0x0a0a0c : 0xffffff);
   mats.housing.color.set(b.headType === "stock" ? 0x8f9498 : 0x1c1d20);
@@ -598,6 +631,13 @@ const plateTexture = (kind, text) =>
     }
   }));
 
+const SEQUENCE = ["R0", "R1", "R2", "L0", "L1", "L2"].map((k) => mats["seq" + k]);
+// seconds of the turn lamps and of the flames that are left
+let blink = 0;
+let fire = 0;
+const blinkFor = (s) => { blink = s; wake(); };
+const fireExhaust = () => { fire = 1.7; wake(); };
+
 const applyLights = () => {
   if (!current) return;
   const { b, flares, headAt, info, c } = current;
@@ -609,6 +649,13 @@ const applyLights = () => {
   mats.fogbulb.emissiveIntensity = b.fogs ? k * 4 : 0;
   mats.lensRed.emissiveIntensity = k * (b.tails === "smoked" ? 1.1 : 1.6);
   mats.lensDark.emissiveIntensity = k * 0.8;
+  // turning: the lamps of that side fill from the middle to the outside, in amber
+  const turn = blink > 0 ? (blink % 0.9) / 0.9 : -1;
+  SEQUENCE.forEach((m, i) => {
+    const on = turn >= 0 && i > 2;
+    m.emissive.set(on ? 0xff5a00 : 0xff1208);
+    m.emissiveIntensity = on ? (1 - turn > (i - 3) * 0.24 + 0.08 && turn > 0.12 ? 1.7 : 0) : mats.lensRed.emissiveIntensity;
+  });
   mats.gauges.color.setScalar(0.35 + k * 0.9);
   mats.screen.color.set(k > 0.5 ? 0x5fb4e0 : 0x1c262c);
   const popsUp = !info.pops.length || (moving.popR ?? moving.pops ?? 0) > 0.3;
@@ -657,6 +704,15 @@ const near = (now, want, dt, speed = 5) => {
   return Math.abs(next - want) < 0.0006 ? want : next;
 };
 
+// How the doors open: turn, and around what: [Euler, place from the front edge].
+// side: 1 right, -1 left. Nothing: to the side, like always
+const DOORS = {
+  scissor: (h, k, side) => [new THREE.Euler(side * k * 0.22, 0, k * -1.15)],
+  butterfly: (h, k, side) => [new THREE.Euler(side * k * 0.62, side * k * 0.42, k * -0.95)],
+  gull: (h, k, side) => [new THREE.Euler(-side * k * 1.5, 0, 0), V(-h.long / 2, h.top[0], side * h.top[1])],
+  suicide: (h, k, side) => (h.last ? [new THREE.Euler(0, -side * k * 1.08, 0), V(-h.long, 0, 0)] : null),
+};
+
 const step = (dt) => {
   if (!current) return;
   const { b, groups } = current;
@@ -674,9 +730,13 @@ const step = (dt) => {
     const k = go(name, wanted[kind] ?? 0, kind === "pops" ? 7 : 4.2);
     g.position.copy(g.userData.rest);
     if (h.move) g.position.add(V(h.move[0] * ease(0.2, 1, k), h.move[1] * ease(0, 0.4, k), h.move[2] * k));
-    // scissor doors go up, the others to the side
-    if (kind === "doors" && b.doorStyle === "scissor") g.quaternion.setFromEuler(new THREE.Euler((name.endsWith("R") ? 1 : -1) * k * 0.22, 0, k * -1.15));
-    else g.quaternion.setFromAxisAngle(V(...h.axis), h.open * k);
+    const swing = kind === "doors" && DOORS[b.doorStyle]?.(h, k, name.endsWith("R") ? 1 : -1);
+    if (swing) {
+      const [turn, pivot] = swing;
+      g.quaternion.setFromEuler(turn);
+      // around another place that is not its front edge
+      if (pivot) g.position.add(pivot).sub(pivot.clone().applyQuaternion(g.quaternion));
+    } else g.quaternion.setFromAxisAngle(V(...h.axis), h.open * k);
   }
   const drop = go("drop", current.dropWant ?? 0, 4);
   current.dropNow = drop;
@@ -688,6 +748,24 @@ const step = (dt) => {
     w.rotation.set((s * -b.camber * Math.PI) / 180, rear ? 0 : steer * 0.5, 0, "YXZ");
   }
   go("lights", wanted.lights, 9);
+  if (blink > 0) {
+    blink = Math.max(0, blink - dt);
+    applyLights();
+    wake(50);
+  }
+  if (fire > 0) {
+    fire = Math.max(0, fire - dt);
+    // three shots, each one shorter
+    const shot = (1.7 - fire) % 0.52;
+    const power = fire > 0 ? clamp(shot * 22) * (1 - ease(0.1, 0.34, shot)) * (0.65 + (fire / 1.7) * 0.5) : 0;
+    current.flames.forEach((f) => {
+      f.visible = power > 0.02;
+      const shake = 0.8 + Math.random() * 0.4;
+      f.children[0].scale.set(power * shake + 0.01, 0.6 + power * 0.5 * shake, 0.6 + power * 0.5 * shake);
+      f.children[0].children[2].scale.setScalar(0.9);
+    });
+    wake(50);
+  }
   if (busy) {
     shadowOld = true;
     applyLights();

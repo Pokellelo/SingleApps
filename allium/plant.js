@@ -1,7 +1,7 @@
 // Drawing of the garden: camera, ground and every part of an allium.
 //
 // Everything lives in a small 3D world (x right, y towards the viewer, z up,
-// 1 unit = diameter of a grown bulb) and is flattened by project(). The camera
+// the farmer is 3.4 units tall) and is flattened by project(). The camera
 // pitch is the only thing that changes between the aerial and the top view.
 
 const TAU = Math.PI * 2;
@@ -90,7 +90,7 @@ const project = (x, y, z) => {
   ];
 };
 // bigger = closer to the camera
-const depthOf = (x, y, z) =>
+const depthOf = (x, y, z = 0) =>
   (x * camera.turnSin + y * camera.turnCos) * camera.cos + z * camera.sin;
 
 // The soil under the POV view: the area that the camera looks at
@@ -409,9 +409,14 @@ const drawCachedHead = (cx, cy, r, age, color, variant) => {
 // Less detail when the garden is big and every plant is small on the screen
 const isFar = () => camera.scale < 48;
 
-const BULB_RADIUS = 0.5;
-const STEM_HEIGHT = 3.4;
-const HEAD_RADIUS = 0.74;
+const BULB_RADIUS = 0.2; // of a grown one, on the screen. The cm do not change with it, see UNITS_PER_CM
+// The green parts and the flower of a grown one. In bloom it goes up to the
+// chest of the farmer
+const PLANT_SCALE = 0.55;
+const STEM_HEIGHT = 3.4 * PLANT_SCALE;
+const HEAD_RADIUS = 0.74 * PLANT_SCALE;
+const LEAF_LENGTH = 2.4 * PLANT_SCALE;
+const BUD_RADIUS = 0.21 * PLANT_SCALE;
 
 // Everything that changes during the cycle, from p.growth (see STAGES)
 const plantShape = (p) => {
@@ -485,8 +490,8 @@ const stemPoint = (p, shape, sway, t) => {
 const leafCurve = (p, shape, sway, i) => {
   const dice = (k) => rand(p.leafSeed, i * 11 + k);
   const a = i * 2.39996 + rand(p.leafSeed, 901) * TAU + (dice(1) - 0.5) * 1.2;
-  const length = 2.4 * p.size * (0.5 + 0.7 * dice(2)) * shape.leaf;
-  const width = 0.2 * p.size * (0.6 + 0.75 * dice(3)) *
+  const length = LEAF_LENGTH * p.size * (0.5 + 0.7 * dice(2)) * shape.leaf;
+  const width = 0.2 * PLANT_SCALE * p.size * (0.6 + 0.75 * dice(3)) *
     clamp(shape.leaf * 2.2) * (1 - 0.45 * shape.wilt);
   const steps = isFar() ? 6 : 9;
   const floppy = rand(p.leafSeed, 902); // some plants stand up more than others
@@ -546,7 +551,7 @@ const drawLeaf = (leaf, wilt, tone) => {
 const drawStem = (points, size, wilt) => {
   const screen = points.map((q) => project(...q));
   const green = mix(mix(GREEN_DARK, GREEN_LIGHT, 0.45), STRAW, wilt);
-  const width = Math.max(1.2, 0.13 * size * camera.scale);
+  const width = Math.max(1.2, 0.13 * PLANT_SCALE * size * camera.scale);
   ctx.lineCap = "round";
   for (const [color, w, dx] of [
     [shade(green, 0.78), width, 0],
@@ -588,7 +593,7 @@ const addGreens = (p, shape, sway, add, liveHeads, shadows) => {
   if (shape.stem > 0.01) {
     const points = [];
     for (let k = 0; k <= 8; k++) points.push(stemPoint(p, shape, sway, k / 8));
-    const w = 0.06 * p.size;
+    const w = 0.06 * PLANT_SCALE * p.size;
     if (shadows)
       traceSameWay(
         points.map(([x, y, z]) => onGround([x, y - w, z]))
@@ -600,7 +605,7 @@ const addGreens = (p, shape, sway, add, liveHeads, shadows) => {
 
     const tip = points[8];
     const r = HEAD_RADIUS * p.size * shape.head;
-    const budR = 0.21 * p.size * shape.bud;
+    const budR = BUD_RADIUS * p.size * shape.bud;
     if (shadows) shadowBall(tip, Math.max(r * (1 - 0.35 * shape.wilt), budR));
     add(depthOf(...tip) + 0.4, () => {
       if (budR > 0.005) {

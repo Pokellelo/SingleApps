@@ -115,7 +115,7 @@ const prepare = () => {
 };
 
 // Only colors and materials: no need to make the car again
-const QUICK = new Set(["color", "color2", "finish", "livery", "number", "hoodSkin", "roofSkin", "trunkSkin", "kitSkin", "wingSkin", "roofWingSkin", "mirrorSkin", "rimColor", "caliper", "seatColor", "beltColor", "cageColor", "engineColor", "tint", "headTint", "drlColor", "headColor", "fogColor", "fogs", "tails", "neonColor", "plate", "bannerColor", "rake", "camber", "drop", "doorStyle"]);
+const QUICK = new Set(["color", "color2", "finish", "livery", "number", "hoodSkin", "roofSkin", "trunkSkin", "kitSkin", "wingSkin", "roofWingSkin", "mirrorSkin", "rimColor", "caliper", "seatColor", "beltColor", "cageColor", "engineColor", "tint", "headTint", "drlColor", "headColor", "fogColor", "fogs", "tails", "neonColor", "plate", "bannerColor", "rake", "camber", "drop", "doorStyle", "grille", "flame"]);
 
 let timer = 0;
 const change = (values, { keep = true, redraw = true } = {}) => {
@@ -135,6 +135,7 @@ const change = (values, { keep = true, redraw = true } = {}) => {
     if (keys.includes("headColor")) for (const f of current.flares) if (f.material.color.g > 0.2 || f.material.color.b > 0.2) f.material.color.set(build.headColor);
     paintCar();
     settle();
+    if (keys.includes("flame")) drawMoves();
   } else {
     clearTimeout(timer);
     timer = setTimeout(rebuild, 10);
@@ -168,6 +169,7 @@ const look = (v, quick) => {
   }
   if (v === "cabin") return lookFrom(right * 98, 22, 2.9, [info.xHead - 0.5, 0.66, right * 0.3], quick);
   if (v === "dash") return lookFrom(180 - right * 5, 13, 0.82, [info.xCowl - 0.4, skin.beltAt(info.xCowl - 0.3) - 0.06, right * 0.1], quick, 62);
+  if (v === "wheel") return lookFrom(74, 5, 2.7, [skin.xF, 0.36, skin.halfAt(skin.xF)], quick);
   const target = v[2] < 5 ? [Math.cos((v[0] * Math.PI) / 180) * (c.L / 2 - 1.1), v[3] ?? 0.5, 0] : [0, 0.52, 0];
   lookFrom(v[0], v[1], v[2] * (c.L / 4.5), target, quick);
 };
@@ -191,6 +193,7 @@ const drawMoves = () => {
       e.setAttribute("aria-pressed", wanted[id] > 0);
       return e;
     }),
+    ...(build.flame === "none" ? [] : [make("button", { textContent: say(["Flames", "Llamas"]), onclick: fireExhaust })]),
     (() => {
       const e = make("button", { textContent: say(["Spin", "Rotar"]), onclick: () => { flags.spin = !flags.spin; wake(); drawMoves(); } });
       e.setAttribute("aria-pressed", flags.spin);
@@ -204,6 +207,8 @@ const toggle = (id, on = !(wanted[id] > 0)) => {
   wanted[id] = on ? 1 : 0;
   // pop-up lamps go up with the lights
   if (id === "lights" && current.info.pops.length) wanted.pops = wanted.lights;
+  // the lamps of the back say where the car goes
+  if (id === "steer" && on && build.tailStyle === "led") blinkFor(4.5);
   wake();
   drawMoves();
 };
@@ -279,6 +284,8 @@ const pictureFor = (kind, id) => {
 // Straight to the place of the part, without turning around the car
 const chosenLook = (g) => {
   if (g.show) toggle(g.show, true);
+  if (g.blink && build[g.key] === "led") blinkFor(3.5);
+  if (g.fire && build[g.key] !== "none") fireExhaust();
   if (g.look) look(g.look, true);
 };
 

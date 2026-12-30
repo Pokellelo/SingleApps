@@ -122,7 +122,7 @@ const treadTexture = (() => {
 mats.tread = standard(0x151617, 0.95, 0, { bumpMap: treadTexture, bumpScale: 3 });
 
 // Geometry of one wheel. inches: size of the rim. R: radius of the tire
-const wheelBins = ({ style, inches, R, width, tire, dish = 0 }) => {
+const wheelBins = ({ style, inches, R, width, tire, dish = 0, brakes = "stock" }) => {
   const bins = new Bins();
   const t = TIRES[tire] ?? {};
   const rim = Math.min((inches * 0.0254) / 2, R - 0.035);
@@ -174,13 +174,27 @@ const wheelBins = ({ style, inches, R, width, tire, dish = 0 }) => {
   }
 
   // brake: it does not turn, but the wheels do not either
-  const disc = rim * 0.8;
-  bins.add("b", "disc", turned([[0.07, z - 0.085], [disc, z - 0.085], [disc, z - 0.11], [0.07, z - 0.11]], 48));
+  const big = brakes !== "stock";
+  const disc = rim * (big ? 0.92 : 0.8);
+  bins.add("b", brakes === "ceramic" ? "discDark" : "disc", turned([[0.07, z - 0.085], [disc, z - 0.085], [disc, z - 0.11], [0.07, z - 0.11]], 48));
   bins.add("b", "darkSteel", turned([[0, z - 0.06], [0.07, z - 0.06], [0.075, z - 0.09]], 32));
+  if (brakes === "drilled" || brakes === "ceramic") {
+    const hole = new THREE.CircleGeometry(0.0042, 10).translate(0, 0, z - 0.0845);
+    for (let i = 0; i < 16; i++) for (let k = 0; k < 4; k++) {
+      const a = ((i + k * 0.22) / 16) * Math.PI * 2;
+      const r = mix(0.6, 0.93, k / 3) * disc;
+      bins.add("b", "black", hole, put3(Math.cos(a) * r, Math.sin(a) * r, 0));
+    }
+  }
+  if (brakes === "slotted") {
+    const cut = roundBox(disc * 0.36, 0.0052, 0.002, 0.0008).rotateZ(0.5).translate(disc * 0.76, 0, z - 0.0848);
+    for (let i = 0; i < 12; i++) bins.add("b", "black", cut, put3(0, 0, 0, 0, 0, (i / 12) * Math.PI * 2));
+  }
   const cal = [];
+  const long = big ? 0.56 : 0.42;
   for (let i = 0; i <= 10; i++) {
-    const a = mix(-0.42, 0.42, i / 10);
-    const [r0, r1] = [disc * 0.66, disc + 0.008];
+    const a = mix(-long, long, i / 10);
+    const [r0, r1] = [disc * (big ? 0.6 : 0.66), disc + 0.008];
     cal.push([[r0, z - 0.066], [r1, z - 0.06], [r1, z - 0.125], [r0, z - 0.12]].map(([r, zz]) => [Math.cos(a) * r, Math.sin(a) * r, zz]));
   }
   bins.add("b", "caliper", loft(cal));

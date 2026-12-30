@@ -3,10 +3,12 @@
 //
 // They are 1 unit tall, with the feet at 0, 0 and y down. They look to the right.
 
+// Blond hair that goes back with the wind, and a loose dark blue jacket with red
+// sleeves and gold edges over a white shirt
 const FARMER = {
-  id: "farmer",
-  skin: [228, 170, 126], hair: [44, 36, 50], cut: "short", top: [196, 198, 208], bottom: [104, 126, 70], camo: true,
-  shoes: [58, 84, 62], sleeves: false,
+  id: "farmer", skin: [242, 192, 152], hair: [246, 224, 148], cut: "swept", earring: [72, 196, 188],
+  top: [78, 84, 116], sleeve: [214, 74, 74], farSleeve: [236, 232, 240], sleeves: true, loose: true, shirt: [244, 240, 244], trim: [250, 206, 92],
+  bottom: [98, 72, 108], slim: true, shoes: [92, 48, 62],
 };
 const SKINS = [[224, 172, 130], [208, 152, 108], [232, 186, 148], [192, 136, 96]];
 const HAIRS = [[44, 36, 50], [84, 52, 42], [150, 142, 150], [58, 44, 74]];
@@ -174,6 +176,14 @@ const drawHeadOf = (c, look, { back, wind }) => {
     shapeOf(c, [[-0.2, -0.9], [-1.15, -0.5], [-1.3 - w * 0.5, 0.6], [-1.5 - w, 1.55], [-0.95 - w * 0.7, 1.4], [-0.75 - w * 0.5, 1.85], [-0.35 - w * 0.2, 1.25], [0.1, 0.9]], deep, INK);
     shapeOf(c, [[-0.7, -0.6], [-1.05, 0.2], [-1.15 - w * 0.7, 1.2], [-0.7 - w * 0.4, 1.0], [-0.4, 0.5]], hair);
   }
+  if (cut === "swept") {
+    // long locks to the back, behind the face
+    shapeOf(c, [
+      [0.2, -1.3], [-0.9, -1.25], [-1.6 - w * 0.4, -0.85], [-2.25 - w, -0.25], [-1.65 - w * 0.4, -0.2], [-2.05 - w * 0.9, 0.5], [-1.35 - w * 0.3, 0.4],
+      [-1.45 - w * 0.5, 1.05], [-0.8, 0.75], [-0.55, 1.05], [-0.2, 0.4],
+    ], deep, INK);
+    shapeOf(c, [[-0.2, -1.1], [-1.1, -0.95], [-1.95 - w * 0.9, -0.32], [-1.3, -0.4], [-1.75 - w * 0.8, 0.32], [-0.95, 0.05], [-1.15 - w * 0.4, 0.75], [-0.5, 0.3]], hair);
+  }
   if (cut === "bun") {
     blob(c, -1.15, -0.75, 0.55, 0.55, INK);
     blob(c, -1.15, -0.75, 0.44, 0.44, deep);
@@ -188,14 +198,24 @@ const drawHeadOf = (c, look, { back, wind }) => {
     shapeOf(c, [[-0.7, -0.7], [0.75, -0.7], [0.84, 0.05], [1, 0.25], [0.8, 0.42], [0.72, 0.75], [0.4, 1], [0.05, 0.92], [-0.55, 0.5]], skin);
     shapeOf(c, [[-0.7, -0.1], [-0.2, -0.1], [-0.05, 0.5], [0.4, 1], [0.05, 0.92], [-0.55, 0.5]], tone(skin, 0.78));
     shapeOf(c, [[-0.45, -0.1], [-0.15, -0.1], [-0.15, 0.3], [-0.35, 0.35]], skin);
-    // the hair: locks at the front and at the nape
-    shapeOf(c, [
+    if (look.earring) blob(c, -0.32, 0.55, 0.12, 0.16, look.earring);
+    if (cut === "swept") {
+      // it falls over the forehead and in front of the ear
+      shapeOf(c, [
+        [0.78, 0.02], [1.02, -0.55], [0.85, -1.1], [0.4, -1.5], [-0.35, -1.55], [-1, -1.2], [-1.15, -0.5], [-0.95, 0.3], [-0.6, 0.7],
+        [-0.48, 0.1], [-0.2, -0.3], [-0.1, 0.25], [0.2, -0.45], [0.42, -0.1], [0.6, -0.5],
+      ], deep);
+      shapeOf(c, [[0.86, -0.4], [0.75, -1], [0.35, -1.38], [-0.35, -1.42], [-0.92, -1.08], [-1.02, -0.4], [-0.72, 0.25], [-0.55, -0.25], [-0.1, -0.6], [0.02, -0.2], [0.25, -0.75], [0.5, -0.45]], hair);
+      shapeOf(c, [[0.55, -0.95], [0.25, -1.25], [-0.3, -1.28], [-0.7, -1], [-0.1, -1.02], [0.2, -0.85]], light);
+    } else shapeOf(c, [
       [0.7, -0.22], [0.98, -0.75], [0.7, -1.12], [0.75, -1.35], [0.2, -1.25], [-0.3, -1.42], [-0.6, -1.15], [-1.05, -1.1], [-1.1, -0.6],
       [-1.35 - w * 0.4, -0.35], [-1.08, -0.1], [-1.25 - w * 0.5, 0.3], [-0.88, 0.32], [-0.85 - w * 0.3, 0.75], [-0.5, 0.45],
       [-0.42, -0.12], [-0.12, -0.42], [0.08, -0.08], [0.3, -0.5], [0.45, -0.2], [0.58, -0.55],
     ], deep);
-    shapeOf(c, [[0.8, -0.55], [0.85, -0.85], [0.45, -1.15], [-0.25, -1.25], [-0.85, -0.9], [-0.95, -0.35], [-0.65, -0.2], [-0.4, -0.55], [0.05, -0.65], [0.1, -0.35], [0.3, -0.7]], hair);
-    shapeOf(c, [[0.5, -0.85], [0.3, -1.08], [-0.25, -1.08], [-0.55, -0.85], [0, -0.92]], light);
+    if (cut !== "swept") {
+      shapeOf(c, [[0.8, -0.55], [0.85, -0.85], [0.45, -1.15], [-0.25, -1.25], [-0.85, -0.9], [-0.95, -0.35], [-0.65, -0.2], [-0.4, -0.55], [0.05, -0.65], [0.1, -0.35], [0.3, -0.7]], hair);
+      shapeOf(c, [[0.5, -0.85], [0.3, -1.08], [-0.25, -1.08], [-0.55, -0.85], [0, -0.92]], light);
+    }
   }
   if (hat) drawHat(c, hat);
 };
@@ -210,7 +230,8 @@ const drawBody = (c, body, look, { back, hold, carry, headOnly }) => {
   const on = (t, by) => [lerp(hip[0], shoulder[0], t) + across[0] * by, lerp(hip[1], shoulder[1], t) + across[1] * by];
 
   const arm = (elbow, hand, from, far) => {
-    const cloth = far ? tone(top, 0.68) : top, bare = far ? tone(skin, 0.74) : skin;
+    const sleeve = far ? look.farSleeve || look.sleeve || top : look.sleeve || top;
+    const cloth = far ? tone(sleeve, 0.72) : sleeve, bare = far ? tone(skin, 0.74) : skin;
     if (look.sleeves) {
       const wrist = [lerp(elbow[0], hand[0], 0.62), lerp(elbow[1], hand[1], 0.62)];
       roundLimb(c, [wrist, hand], [0.02, 0.024], bare);
@@ -227,14 +248,15 @@ const drawBody = (c, body, look, { back, hold, carry, headOnly }) => {
   const leg = (knee, foot, from, far) => {
     const cloth = far ? tone(bottom, 0.66) : bottom, boot = far ? tone(shoes, 0.72) : shoes;
     const ankle = [foot[0], foot[1] - 0.035];
-    roundLimb(c, [from, knee, ankle], [0.056, 0.044, 0.032], cloth);
+    roundLimb(c, [from, knee, ankle], look.slim ? [0.05, 0.036, 0.026] : [0.056, 0.044, 0.032], cloth);
     if (look.camo)
       for (const [t, by, k] of CAMO_SPOTS) {
         const [a, b, q] = t < 0.5 ? [from, knee, t * 2] : [knee, ankle, t * 2 - 1];
         blob(c, lerp(a[0], b[0], q) + by * 0.09, lerp(a[1], b[1], q), 0.017, 0.026, k < 1 ? tone(cloth, k) : shade(cloth, k), by * 4);
       }
     // the boot: the heel goes up when the foot is behind
-    roundLimb(c, [[lerp(knee[0], ankle[0], 0.62), lerp(knee[1], ankle[1], 0.62)], ankle], [0.037, 0.034], boot);
+    const top = look.slim ? 0.3 : 0.62;
+    roundLimb(c, [[lerp(knee[0], ankle[0], top), lerp(knee[1], ankle[1], top)], ankle], [0.037, look.slim ? 0.029 : 0.034], boot);
     c.save();
     c.translate(ankle[0], ankle[1]);
     c.rotate(clamp((knee[0] - foot[0]) * 3 - 0.15, 0, 0.7));
@@ -250,7 +272,20 @@ const drawBody = (c, body, look, { back, hold, carry, headOnly }) => {
     leg(kneeB, footB, on(0.02, -0.022), false);
 
     const line = tone(top, 0.42), dark = tone(top, 0.74);
-    if (look.sleeves) {
+    if (look.loose && !back) {
+      // it only hangs from the shoulders: the shirt is seen, and the wind takes it
+      const fly = 0.035 + wind * 0.2, up = wind * 0.3, low = squatOf(body) ? 0.05 : -0.2;
+      const red = look.sleeve, gold = look.trim;
+      shapeOf(c, [on(1, -0.03), on(1.02, 0.03), on(0.96, 0.08), on(0.45, 0.058), on(-0.04, 0.066), on(-0.04, -0.06), on(0.45, -0.05)], look.shirt, line);
+      shapeOf(c, [on(0.5, 0), on(0.4, 0.056), on(-0.04, 0.066), on(-0.04, 0)], tone(look.shirt, 0.84));
+      shapeOf(c, [on(-0.02, 0.066), on(-0.02, -0.05), on(-0.09, -0.05), on(-0.09, 0.066)], INK);
+      // the red inside, under the blue
+      shapeOf(c, [on(0.98, -0.04), on(0.7, 0.01), on(low, 0), on(low - 0.09 + up, -0.1 - fly), on(low + 0.1 + up, -0.15 - fly), on(0.5, -0.09)], tone(red, 0.7), INK);
+      shapeOf(c, [on(1.03, -0.075), on(1.06, 0), on(0.98, 0.03), on(0.5, 0.004), on(low + 0.06, -0.018), on(low + up, -0.11 - fly), on(low + 0.2 + up, -0.16 - fly), on(0.5, -0.1)], top, line);
+      shapeOf(c, [on(0.9, -0.085), on(0.5, -0.06), on(low + 0.12 + up * 0.5, -0.05 - fly * 0.5), on(low + up, -0.11 - fly), on(low + 0.2 + up, -0.16 - fly), on(0.5, -0.1)], dark);
+      shapeOf(c, [on(1.03, 0.005), on(0.97, 0.04), on(0.5, 0.022), on(low + 0.07, 0.004), on(low + 0.06, -0.024), on(0.5, -0.008)], red);
+      limb(c, [on(low + 0.07, 0), on(low + 0.03 + up * 0.5, -0.055 - fly * 0.5), on(low + 0.02 + up, -0.11 - fly)], LINE * 1.6, gold);
+    } else if (look.sleeves) {
       // an open jacket, with its tail behind
       const tail = 0.03 + wind * 0.1;
       const hem = squatOf(body) ? -0.02 : -0.3;

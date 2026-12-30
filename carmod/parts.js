@@ -231,6 +231,17 @@ const buildParts = (skin, c, b, info, bins) => {
       return [[-0.05, yF + 0.03], [0.008, yF + 0.03 + 0.03 * e], [0.045 + 0.02 * e, yF - 0.03], [0.035, yF - 0.05], [-0.05, yF - 0.04]];
     },
   };
+  if (b.lip === "deppa") {
+    // the "buck tooth" of the bosozoku cars: a shelf that comes out of the bumper
+    const out = (k) => 0.05 + 0.17 * (1 - Math.abs(k) ** 2.6);
+    bins.add("body", "kit", alongEnd("front", reachF * 0.92, yF + 0.05, (k) => [
+      [-0.05, yF + 0.12], [0.01, yF + 0.115], [out(k) * 0.8, yF + 0.035], [out(k), yF + 0.015], [out(k) + 0.004, yF - 0.045], [out(k) - 0.02, yF - 0.055], [-0.05, yF - 0.05],
+    ]));
+    for (const z of [-0.3, 0.3]) {
+      const x = skin.wallAt(Math.abs(z), yF + 0.05).at.x;
+      bins.add("body", "steel", bar([x + 0.16, yF + 0.03, z], [x - 0.01, yF + 0.22, z], 0.005));
+    }
+  }
   if (lips[b.lip]) bins.add("body", "kit", alongEnd("front", reachF * 0.92, yF + 0.03, lips[b.lip]));
   if (b.lip === "splitter") for (const z of [-0.42, 0.42]) bins.add("body", "steel", bar([skin.wallAt(0.42, yF).at.x + 0.05, yF - 0.008, z], [skin.wallAt(0.42, yF + 0.13).at.x, yF + 0.13, z], 0.004));
   if (b.canards) {
@@ -368,14 +379,6 @@ const buildParts = (skin, c, b, info, bins) => {
   }
   const roofMid = (xHead + xBackT) / 2;
   if (!c.open) {
-    if (b.roofAdd === "fins") {
-      for (let i = -4; i <= 4; i++) {
-        const z = i * 0.105;
-        const x = xBackT + 0.06 - 0.05 * (i / 4) ** 2;
-        const y = skin.heightAt(x, z);
-        bins.add("body", "kit", plate([[x + 0.07, y - 0.006], [x - 0.03, y + 0.034], [x - 0.045, y + 0.03], [x - 0.04, y - 0.012]], 0.007, z, 0.002));
-      }
-    }
     if (b.roofAdd === "scoop") {
       const x = xHead - 0.12;
       const y = skin.heightAt(x, 0);
@@ -947,13 +950,15 @@ const tipMaker = (bins, place, group = "body") => {
   return t;
 };
 
-const buildExhaust = (skin, c, b, bins) => {
+// ends: gets the place of each tip, for the flames
+const buildExhaust = (skin, c, b, bins, ends = []) => {
   const tip = TIPS[b.tip] ?? TIPS.round;
   const yb = skin.wallAt(-0.4, 0).at.y;
   const y = yb - 0.012;
   const at = (z) => skin.wallAt(-Math.max(1e-4, Math.abs(z)), yb + 0.04).at.x;
   const both = [];
   const layout = b.exits === "stock" ? c.exhaust ?? "right" : b.exits;
+  const long = b.tip === "cannon" ? 0.24 : 0.13;
   if (layout === "right") both.push(0.48);
   if (layout === "left") both.push(-0.48);
   if (layout === "dual") both.push(0.5, -0.5);
@@ -962,6 +967,7 @@ const buildExhaust = (skin, c, b, bins) => {
   for (const z of both) {
     const x = at(z) + 0.075;
     tip(tipMaker(bins, put3(x, y, z)));
+    ends.push(put3(x - long, y, z));
     if (layout !== "quad" || Math.abs(z) > 0.5) {
       const zz = layout === "quad" ? Math.sign(z) * 0.48 : z;
       bins.add("body", "steel", cyl(0.075, 0.075, 0.36, 32).applyMatrix4(put3(x + 0.3, y + 0.01, zz, 0, 0, Math.PI / 2, 1, 1, 1.5)));
@@ -980,7 +986,9 @@ const buildExhaust = (skin, c, b, bins) => {
       bins.add("body", "tip", bar([x0, yy, z], [x1, yy, z], 0.036, 24));
       bins.add("body", "darkSteel", bar([x0 - 0.12, yy, z], [x1 + 0.15, yy, z], 0.044, 24));
       bins.add("body", "tip", pipe([[x0, yy, z], [x0 + 0.06, yy + 0.02, z * 0.97], [x0 + 0.1, yy + 0.05, z * 0.85]], 0.034, 16));
-      tip(tipMaker(bins, put3(x1 - 0.0, yy, z, 0, s * 0.75, 0)));
+      const place = put3(x1, yy, z, 0, s * 0.75, 0);
+      tip(tipMaker(bins, place));
+      ends.push(place.clone().multiply(put3(-long, 0, 0)));
     }
   }
   if (layout === "bamboo") {
@@ -991,6 +999,7 @@ const buildExhaust = (skin, c, b, bins) => {
       const start = [x - 0.13, y, z];
       bins.add("body", "tip", pipe([[x + 0.3, y, z], [x, y, z], [x - 0.1, y - 0.002, z], start, [mix(start[0], end[0], 0.12), mix(start[1], end[1], 0.12), mix(start[2], end[2], 0.12)], end], 0.026, 18, 60));
       const g = tipMaker(bins, put3(end[0], end[1], end[2], 0, 0, -a));
+      ends.push(put3(end[0], end[1], end[2], 0, 0, -a).multiply(put3(-0.1, 0, 0)));
       g.round(0.03, 0, { l: 0.1, cut: 0.05 });
     }
   }
@@ -1033,14 +1042,8 @@ const buildLamps = (skin, c, b, info, bins) => {
 
   // the boxes that go up
   for (const p of info.pops) {
-    const x = X0(skin, p.d - p.l / 2) - 0.016;
-    const xb = X0(skin, p.d + p.l / 2);
-    const yT = skin.heightAt(x, p.z) - 0.022;
-    const h = p.h ?? 0.13;
+    const { x, xb, yT, h, w, face } = popPlace(skin, p);
     const both = (m, g) => { bins.soup("popR", m).add(g); bins.soup("popL", m).add(g, null, true); };
-    const w = p.w * 0.9;
-    // front face: under the hood when closed, looking ahead when the lid is up
-    const face = new THREE.Matrix4().makeTranslation(x, yT, p.z).multiply(new THREE.Matrix4().makeRotationZ(-0.62));
     both("gloss", roundBox(0.02, h, w, 0.012).applyMatrix4(face.clone().multiply(put3(-0.012, -h / 2, 0))));
     both("paint", loft([0, 1].map((i) => {
       const xx = i ? xb + 0.03 : x - 0.012;
@@ -1060,7 +1063,14 @@ const buildLamps = (skin, c, b, info, bins) => {
     }
   }
 };
-const X0 = (skin, d) => skin.toX(d);
+// The box of a lamp that goes up. face: its front, under the hood when it is closed,
+// looking ahead when the lid is up
+const popPlace = (skin, p) => {
+  const x = skin.toX(p.d - p.l / 2) - 0.016;
+  const yT = skin.heightAt(x, p.z) - 0.022;
+  const face = new THREE.Matrix4().makeTranslation(x, yT, p.z).multiply(new THREE.Matrix4().makeRotationZ(-0.62));
+  return { x, xb: skin.toX(p.d + p.l / 2), yT, h: p.h ?? 0.13, w: p.w * 0.9, face };
+};
 
 const lampUnit = (add, kind, r, b) => {
   if (kind === "blink") {

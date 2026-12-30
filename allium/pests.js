@@ -102,7 +102,7 @@ const feedingSpot = (a) => {
   }
   const [x, , z] = stemPoint(p, shape, sway, 0.25 + 0.6 * a.spot);
   // no stem yet: on the leaves
-  const height = Math.max(z, 0.2 + 0.6 * shape.leaf * a.spot * p.size);
+  const height = Math.max(z, 0.12 + 0.6 * PLANT_SCALE * shape.leaf * a.spot * p.size);
   return [x + a.side * gap, height, Math.PI / 2, -a.side, 0];
 };
 
@@ -259,7 +259,7 @@ const pestAt = (x, y) => {
 };
 
 // Never too small to be seen (and tapped) in a big garden
-const pestSize = (a) => Math.max(7, a.kind.size * camera.scale);
+const pestSize = (a) => Math.max(7, a.kind.size * 0.75 * camera.scale);
 
 // With its middle at 0, 0
 const drawPest = (c, a, size) => {

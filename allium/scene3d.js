@@ -630,8 +630,8 @@ const buildGreens = (geo, p) => {
     const points = [];
     for (let k = 0; k <= 9; k++) points.push(stemPoint(q, shape, 0, k / 9));
     const green = mix(mix(GREEN_DARK, GREEN_LIGHT, 0.45), STRAW, shape.wilt);
-    addTube(geo, points, (t) => 0.062 * p.size * (1.1 - 0.25 * t), (t) => shade(green, 0.75 + 0.4 * t), 8);
-    const bud = 0.21 * p.size * shape.bud;
+    addTube(geo, points, (t) => 0.062 * PLANT_SCALE * p.size * (1.1 - 0.25 * t), (t) => shade(green, 0.75 + 0.4 * t), 8);
+    const bud = BUD_RADIUS * p.size * shape.bud;
     if (bud > 0.005) {
       const [x, y, z] = points[9];
       addTurned(geo, x, y, z + bud * 0.6, bud, BUD_PROFILE, 10, 0, mix([164, 192, 118], PETALS[p.color][1], ramp(p.growth, 4.4, 5)), 0.04);

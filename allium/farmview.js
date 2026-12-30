@@ -401,9 +401,9 @@ const updateScenery = (time) => {
 // at: its place in the order, box: where it is, x0 x1 y0 y1 height
 const isLit = () => daytime.night > 0.3;
 const BUILDINGS = [
-  { at: [1.7, -12.8], box: [-4.2, 7.6, -17.8, -8, 8.6], draw: drawHouse, look: isLit },
-  { at: [-13.5, -13], box: [-16.1, -10.9, -15.2, -11.3, 3.7], draw: drawShed },
-  { at: [12, -13], box: [10.4, 13.8, -14.9, -11.2, 5], draw: drawOuthouse },
+  { at: [1.7, -12.8], box: [-4.2, 7.6, -17.8, -8, 8.6], draw: drawHouse, look: isLit, fades: true },
+  { at: [-13.5, -13], box: [-16.1, -10.9, -15.2, -11.3, 3.7], draw: drawShed, fades: true },
+  { at: [12, -13], box: [10.4, 13.8, -14.9, -11.2, 5], draw: drawOuthouse, fades: true },
   { at: [18.5, -7], box: [15.4, 21.6, -6.9, -4.2, 0.5], draw: drawBridge },
   { at: SIGN, box: [SIGN[0] - 1.8, SIGN[0] + 1.8, SIGN[1] - 1.8, SIGN[1] + 1.8, 3.2], draw: drawSign },
   ...scenery.filter((t) => t.kind === "banana").map((t) => ({
@@ -411,6 +411,16 @@ const BUILDINGS = [
   })),
 ].map((building) => ({ ...building, picture: newPicture(), sprite: null, seen: 1 }));
 const MOST_PX = 72; // for one unit, a house is big
+const HOUSE_NODE = BUILDINGS[0];
+const FADED = 0.16; // of a building that is in front of the plants
+
+// Like seenPart(), for something wide: it fades when any part of it is in front
+const seenBuilding = ({ box: [x0, x1, y0, y1, tall] }) => {
+  let seen = 1;
+  for (const i of [0, 0.25, 0.5, 0.75, 1])
+    for (const j of [0, 0.5, 1]) seen = Math.min(seen, seenPart({ x: lerp(x0, x1, i), y: lerp(y0, y1, j), z: 0, tall }));
+  return lerp(FADED, 1, seen);
+};
 
 // The texture of a picture that can be drawn again. True when it was
 const showPicture = (sprite, picture) => {
@@ -444,6 +454,7 @@ const updateBuildings = (time) => {
     const near = ox + right * s > 0 && ox + left * s < viewW && oy + bottom * s > 0 && oy + top * s < viewH;
     b.sprite ||= newSprite(standingL, PIXI.Texture.EMPTY, { anchor: 0 });
     if (b.t) b.seen = lerp(b.seen, seenPart(b.t), 0.14);
+    else if (b.fades) b.seen = lerp(b.seen, seenBuilding(b), 0.14);
     b.sprite.alpha = b.seen > 0.99 ? 1 : b.seen;
     const visible = near && b.seen > 0.02;
     if (b.sprite.visible !== visible) b.sprite.visible = visible;
@@ -474,7 +485,7 @@ const updateSmoke = (time) => {
     const age = (time * 0.13 + i / 7) % 1;
     s.position.set(x + Math.sin(age * 5 + i) * 0.5 + age * 2.2, y - age * 5);
     setSize(s, (0.28 + age * 0.9) * 2, (0.25 + age * 0.8) * 2);
-    s.alpha = 0.17 * Math.sin(age * Math.PI);
+    s.alpha = 0.17 * Math.sin(age * Math.PI) * HOUSE_NODE.seen;
     setOrder(s, depthOf(1.7, -12.8) + 0.02);
   });
 };
@@ -636,7 +647,7 @@ const updateHoles = () => {
   for (const { plant: p, age } of digs) {
     const open = ramp(age, 0.3, 0.7) * (1 - ramp(age, HOLE_SECONDS * 0.6, HOLE_SECONDS));
     if (open < 0.01) continue;
-    const r = Math.max(0.3, plantShape(p).bulb * 1.25);
+    const r = Math.max(0.2, plantShape(p).bulb * 1.25);
     for (const [size, tint, alpha] of [[r * 1.45, "#7a5236", 0.75 * open], [r * open * 1.05, "#100804", 0.85]]) {
       const s = holePool.next();
       s.position.set(p.x, p.y);
@@ -799,7 +810,7 @@ const RING_DASHES = 24;
 const chosenG = new PIXI.Graphics(); // around the plant shown in the bottom panel
 for (let i = 0; i < RING_DASHES; i++) {
   const a = (i / RING_DASHES) * TAU, b = a + (TAU / RING_DASHES) * 0.55;
-  chosenG.moveTo(Math.cos(a) * 0.95, Math.sin(a) * 0.95).arc(0, 0, 0.95, a, b).stroke({ width: 0.035, color: "white" });
+  chosenG.moveTo(Math.cos(a) * 0.5, Math.sin(a) * 0.5).arc(0, 0, 0.5, a, b).stroke({ width: 0.035, color: "white" });
 }
 chosenG.alpha = 0.75;
 farm.addChildAt(chosenG, farm.getChildIndex(standingL));
@@ -857,14 +868,14 @@ const updateTags = (all) => {
   for (const p of plantNodes.keys()) {
     if (p.dying || !plantNodes.get(p).look.visible) continue;
     if (p.health <= 0.98) {
-      const [x, y] = project(p.x, p.y, -1.35 * p.size), w = 0.7 * camera.scale;
+      const [x, y] = project(p.x, p.y, -0.8 * p.size), w = 0.6 * camera.scale;
       bar(x - w / 2 - 2, y - 2, w + 4, 10, "black", 0.6);
       bar(x - w / 2, y, w * clamp(p.health), 6, healthColor(p.health));
     }
     // while the shovel is in the hand each bulb has the letter of its size
     if (!shovelOn) continue;
     const s = letterPools[BULB_SIZES.indexOf(bulbSize(p))].next();
-    s.position.set(...project(p.x, p.y, 0.25 * p.size));
+    s.position.set(...project(p.x, p.y, 0.15 * p.size));
     setSize(s, 24);
   }
   barPool.done();

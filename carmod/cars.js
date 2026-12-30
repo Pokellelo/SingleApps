@@ -387,6 +387,7 @@ const CARS = {
     side: [[0, -0.05], [0.2, -0.012], [0.42, 0], [0.55, -0.018], [0.75, -0.008], [1, -0.045]],
     nose: { bow: 0.12, wide: 0.75, round: 0.16 }, stern: { bow: 0.07, wide: 0.77, round: 0.15 }, shoulder: 0.09, shelfF: 0.06,
     glass: { cowl: 1.6, head: 2.2, backTop: 3.02, backLow: 3.96, rear: [2.98, 2.86], sweep: 0.18, frame: 0.05, pillarR: 0.14 },
+    quarter: [3.42, 3.2],
     doors: [{ front: [1.74, 1.76], rear: [2.86, 2.9], y: 0.31 }],
     hood: { front: 0.13, wide: [0.62, 0.68], bow: 0.04 }, trunk: { d: 4.12, w: 0.6, y: 0.88 },
     grille: [{ p: [[-0.42, 0.57], [0.42, 0.57], [0.46, 0.66], [0.42, 0.75], [-0.42, 0.75], [-0.46, 0.66]], r: 0.02, m: "comb", ring: 0.012, depth: 0.09 }],

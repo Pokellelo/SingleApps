@@ -4,7 +4,7 @@
 const BULB_DEPTH = 1.75; // center of a grown bulb
 const DEEP = -4.5; // where the pests of the soil live
 const SOAK_DEPTH = -3; // where the watering drops are gone
-const UNITS_PER_CM = 0.15;
+const UNITS_PER_CM = 0.3 * BULB_RADIUS;
 
 const layoutRow = (plants, dt) => {
   let x = 0;

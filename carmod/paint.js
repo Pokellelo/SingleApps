@@ -364,6 +364,20 @@ const GRILLES = {
       g.stroke();
     }
   }),
+  // the same comb, in metal
+  bright: patternTexture(128, 0.05, (g, s) => {
+    g.fillStyle = "#050505";
+    g.fillRect(0, 0, s, s);
+    g.strokeStyle = "#e4e7ea";
+    g.lineWidth = 11;
+    g.beginPath();
+    for (const k of [-s, 0, s]) { g.moveTo(k, 0); g.lineTo(k + s, s); g.moveTo(k + s, 0); g.lineTo(k, s); }
+    g.stroke();
+  }),
+  plain: patternTexture(8, 0.02, (g, s) => {
+    g.fillStyle = "#08090a";
+    g.fillRect(0, 0, s, s);
+  }),
   cooler: patternTexture(64, 0.02, (g, s) => {
     g.fillStyle = "#8d9296";
     g.fillRect(0, 0, s, s);
@@ -428,12 +442,17 @@ const mats = {
   comb: standard(0xffffff, 0.6, 0.3, { map: GRILLES.comb }),
   slats: standard(0xffffff, 0.4, 0.4, { map: GRILLES.slats }),
   bars: standard(0xffffff, 0.4, 0.4, { map: GRILLES.bars }),
+  // the grilles of the front, that can be changed: see paintCar()
+  grille: standard(0xffffff, 0.6, 0.3, { map: GRILLES.mesh }),
+  intake: standard(0xffffff, 0.6, 0.3, { map: GRILLES.mesh }),
   cooler: standard(0xffffff, 0.4, 0.7, { map: GRILLES.cooler }),
   glass: glassy(0x0c1216, 0.34), glassSide: glassy(0x0c1216, 0.38), roofGlass: glassy(0x05080a, 0.86),
   lens: glassy(0xffffff, 0.16),
   lensAmber: lamp(0xe8720c), lensClear: lamp(0xd9dcdf, { emissive: 0xffffff }),
   lensRed: lamp(0xb50d12, { map: redLens, emissive: 0xff1208, emissiveMap: redLens }),
   lensDark: lamp(0x1a0506, { emissive: 0xff1208 }),
+  // three on each side, that light up one after the other
+  ...Object.fromEntries(["R0", "R1", "R2", "L0", "L1", "L2"].map((k) => ["seq" + k, lamp(0xb50d12, { map: redLens, emissive: 0xff1208, emissiveMap: redLens })])),
   housing: standard(0x8f9498, 0.22, 0.95),
   bulb: new THREE.MeshStandardMaterial({ color: 0xe9eef2, roughness: 0.15, metalness: 0.2, emissive: 0xffffff, emissiveIntensity: 0 }),
   halo: new THREE.MeshStandardMaterial({ color: 0xdfe5ea, roughness: 0.3, emissive: 0xffffff, emissiveIntensity: 0 }),
@@ -451,7 +470,7 @@ const mats = {
   engineTop: standard(0xc4161c, 0.45, 0.2),
   rim: standard(0xb9bdc1, 0.25, 0.9), rimLip: standard(0xe8ebee, 0.08, 1), rimDark: standard(0x1a1b1d, 0.6, 0.5),
   bolt: standard(0xd8dcdf, 0.2, 1), tire: standard(0x141516, 0.92), tireText: standard(0xffffff, 0.9, 0, { map: BLANK, transparent: true, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -2 }),
-  tireLine: standard(0xf0efe9, 0.8), disc: standard(0x9b9fa3, 0.35, 1), caliper: standard(0xc4161c, 0.35, 0.1),
+  tireLine: standard(0xf0efe9, 0.8), disc: standard(0x9b9fa3, 0.35, 1), discDark: standard(0x4b4d50, 0.5, 0.5), caliper: standard(0xc4161c, 0.35, 0.1),
   titanium: standard(0xffffff, 0.22, 1, { vertexColors: false }), tip: standard(0xd7dbde, 0.12, 1),
   sticker: standard(0xffffff, 0.6, 0, { map: BLANK, transparent: true, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -4 }),
 };

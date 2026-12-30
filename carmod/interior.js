@@ -395,9 +395,10 @@ const buildEngine = (skin, c, b, info, bins) => {
   /* ---- filters: from the engine to one side, or on top ---- */
 
   const side = 1;
-  const xi = back ? cx - 0.3 : Math.min(xp + 0.1, x0 - 0.16);
+  const xi = back ? Math.max(cx - 0.3, 0.45 - c.L / 2) : Math.min(xp + 0.1, x0 - 0.16);
   const zi = side * Math.min(hoodW - 0.17, 0.42);
-  const yi = Math.min(topAt(xi, zi) - 0.1, yTop - 0.05);
+  // at the back the car goes down behind the engine
+  const yi = Math.min(topAt(xi, zi) - 0.1, yTop - 0.05, back ? topAt(xi - 0.17, zi + 0.1) - 0.09 : 9);
   const from = [cx + 0.08, yTop - 0.1, Math.max(zin, 0.05)];
   const cone = (p, m, r = 0.075, l = 0.15) => {
     const g = turned([[0.045, 0], [r, 0.012], [r, 0.03]], 30);

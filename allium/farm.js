@@ -29,12 +29,12 @@ const updateCamera = (plants, ease) => {
   const high = Math.max(120, viewH - top - bottom);
 
   let near = { x: plot.x, y: plot.y };
-  let tall = 4.5 * camera.cos;
+  let tall = 3 * camera.cos;
   if (here.length && isOpen(spot.plot)) {
     const xs = here.map((p) => p.x), ys = here.map((p) => p.y);
     near = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
     const reach = Math.max(...here.map((p) => Math.hypot(p.x - near.x, p.y - near.y)));
-    near.scale = Math.min(80, viewW / (reach * 2 + 5.4), high / ((reach * 2 + 4) * camera.sin + tall));
+    near.scale = Math.min(100, viewW / (reach * 2 + 3.6), high / ((reach * 2 + 2.8) * camera.sin + tall));
   } else {
     const [w, d] = halfOf(plot.rx, plot.ry);
     near.scale = Math.min(112, viewW / (w * 2 + 2), high / ((d * 2 + 2) * camera.sin + tall));
