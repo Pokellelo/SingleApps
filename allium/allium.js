@@ -9,6 +9,7 @@ const SAVE_KEY = "allium-save";
 const MAX_PLANTS = 90; // the garden is full, new bulbs are lost
 const OFFSET_SIZE = 0.42; // a new bulb, compared to a grown one
 const GROWTH_PER_CYCLE = 0.3;
+const SPLITS = [3, 5]; // how many new bulbs one can give before it dies of old age
 const MUTATION_CHANCE = 0.3; // an offset with another flower color
 const WATER_SECONDS = 3; // growth given by one click...
 const MAX_WATER = 9; // ...that can be stored up to here
@@ -70,6 +71,8 @@ const createPlant = (data) => {
     wet: 0,
     health: 1,
     dying: 0, // 0 alive, then up to 1 until it is gone
+    splits: 0, // new bulbs it gave
+    maxSplits: SPLITS[0] + Math.floor(Math.random() * (SPLITS[1] - SPLITS[0] + 1)),
     leafSeed: Math.random(), // other leaves every cycle
     rowX: null, // place in the underground view, see layoutRow()
     ...data,
@@ -173,10 +176,15 @@ const growPlant = (p, dt) => {
   }
   if (p.growth === SPLIT_STAGE) p.splitAngle = freeAngle(p);
   if (p.growth === STAGES.length) {
-    releaseOffset(p);
+    // it also counts when the garden is full, or nothing would ever die there.
+    // The last one always has room, because its mother goes away
+    p.splits++;
+    const last = p.splits >= p.maxSplits;
+    releaseOffset(p, last && plants.length >= MAX_PLANTS);
     p.growth = 0;
     p.leaves = leavesFor(p.size);
     p.leafSeed = Math.random();
+    if (last) killPlant(p, "Old age");
     save();
   }
 };
@@ -411,7 +419,12 @@ const updateDisplay = () => {
     setText(bulbSizeD, words);
     return;
   }
-  setText(bulbSizeD, player || selected.dying ? "" : `${bulbSize(selected).name} bulb · ${bulbCm(selected).toFixed(1)} cm`);
+  const splitsLeft = selected.maxSplits - selected.splits;
+  setText(bulbSizeD, player || selected.dying ? "" : [
+    `${bulbSize(selected).name} bulb`,
+    `${bulbCm(selected).toFixed(1)} cm`,
+    splitsLeft === 1 ? "last split" : `${splitsLeft} splits left`,
+  ].join(" · "));
   if (player) {
     setText(stageNameD, `${player.kind.name} · ${player.eaten} eaten`);
     return;
@@ -492,6 +505,8 @@ const save = () => {
       leafSeed: p.leafSeed,
       health: round(p.health),
       splitAngle: round(p.splitAngle),
+      splits: p.splits,
+      maxSplits: p.maxSplits,
     })),
   };
   try {
