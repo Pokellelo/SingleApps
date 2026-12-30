@@ -275,6 +275,9 @@ const buildEngine = (skin, c, b, info, bins) => {
   // the bay
   // between the wheels, that turn
   const hoodW = back ? 0.5 : Math.min(Math.min(...c.hood.wide) + 0.06, skin.halfAt(skin.xF) - c.tw - 0.13);
+  // the big hoods have their own frame (panels.js)
+  const whole = c.hood.low || c.hood.nose;
+  const lip = whole ? Math.max(hoodW + 0.03, Math.min(...c.hood.wide) + 0.02) : Math.max(...c.hood.wide) + 0.06;
   const x0 = back ? cx + 0.42 : skin.toX(c.hood.front) - 0.05;
   const x1 = back ? cx - 0.42 : info.xCowl + 0.02;
   const topAt = (x, z = 0) => skin.heightAt(x, z);
@@ -285,7 +288,7 @@ const buildEngine = (skin, c, b, info, bins) => {
       add("part", loft([0, 0.25, 0.5, 0.75, 1].map((k) => {
         const x = mix(x0 + 0.02, x1, k);
         const y = topAt(x, hoodW) - 0.05;
-        return [[x, 0.24, s * (hoodW - 0.06)], [x, y - 0.12, s * (hoodW - 0.05)], [x, y, s * hoodW], [x, y, s * (Math.max(...c.hood.wide) + 0.06)], [x, y - 0.02, s * (Math.max(...c.hood.wide) + 0.06)], [x, y - 0.02, s * (hoodW + 0.03)], [x, 0.24, s * (hoodW + 0.03)]];
+        return [[x, 0.24, s * (hoodW - 0.06)], [x, y - 0.12, s * (hoodW - 0.05)], [x, y, s * hoodW], [x, y, s * lip], [x, y - 0.02, s * lip], [x, y - 0.02, s * (hoodW + 0.03)], [x, 0.24, s * (hoodW + 0.03)]];
       }), { caps: false }));
       const yt = topAt(skin.xF - 0.05, hoodW - 0.1) - 0.1;
       add("part", cyl(0.085, 0.11, yt - 0.3, 28), put3(skin.xF - 0.05, (yt + 0.3) / 2, s * (hoodW - 0.1)));
@@ -299,6 +302,13 @@ const buildEngine = (skin, c, b, info, bins) => {
       add("strut", pipe([[skin.xF - 0.05, yt, -hoodW + 0.1], [skin.xF - 0.07, yt + 0.02, -hoodW + 0.2], [skin.xF - 0.07, yt + 0.02, hoodW - 0.2], [skin.xF - 0.05, yt, hoodW - 0.1]], 0.014, 12));
     }
     add("part", roundBox(0.02, topAt(x1, 0) - 0.3, hoodW * 2, 0.005), put3(x1 + 0.0, (topAt(x1, 0) + 0.2) / 2, 0));
+    if (whole) {
+      // the latch of the hood
+      const x = c.hood.nose ? skin.toX(c.hood.nose + 0.065) : skin.stations[0].x - 0.025;
+      const y = topAt(x) - 0.034;
+      add("black", roundBox(0.12, 0.02, 0.17, 0.006), put3(x, y, 0));
+      add("steel", roundBox(0.05, 0.012, 0.07, 0.004), put3(x - 0.01, y + 0.012, 0));
+    }
     // radiator, battery and tank
     const xr = x0 - 0.05;
     const yr = topAt(xr, 0) - 0.07;

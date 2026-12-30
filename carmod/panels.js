@@ -270,8 +270,30 @@ const buildPanels = (skin, c, b, bins) => {
   const h = c.hood;
   const xHoodF = X(h.front);
   const xHoodB = X(h.back ?? g.cowl - 0.03);
-  const hoodShape = (x, y, z, row) => {
+  // The hood of the whole front: up to the fenders and the windshield, and before the doors
+  const wholeHood = !!(h.low || h.nose);
+  const cornerX = Math.max(xHoodB - sweep * 0.9, lineX(c.doors[0].front, 0.8) + 0.055);
+  const backEdge = (x, y, z) => Math.max(xHoodB - sweep * across(x, z), lineX(c.doors[0].front, y) + 0.05) - x;
+  // in the fenders, only near the corner of the body: the middle of a hood can be lower
+  const onTop = (row) => ease(1.75, 2.2, row) * 0.3;
+  // from its front edge, around the covers of the lamps
+  const corner = c.popup && box(-1, c.popup.d + c.popup.l / 2 - GAP, c.popup.z - c.popup.w / 2 + GAP, 3, 0.02);
+  const noseHood = (x, y, z, row) =>
+    Math.max(softMaxAll(0.03, x - (X(h.nose) - h.bow * (z / h.wide[0]) ** 2), (skin.beltAt(x) - 0.03 - y) * 1.3 - onTop(row), backEdge(x, y, z)), -corner(L / 2 - x, z));
+  // from the grille and the lamps
+  const lowHood = (x, y, z, row, s) => {
+    const { low } = h;
+    let i = 0;
+    while (i < low.length - 2 && low[i + 1][0] < s) i++;
+    const nose = mix(low[i][1], low[i + 1][1], clamp((s - low[i][0]) / (low[i + 1][0] - low[i][0])));
+    const end = low[low.length - 1][0];
+    const edge = mix(nose, skin.beltAt(x) - 0.03, ease(end, end + 0.3, s));
+    return softMaxAll(0.03, (edge - y) * 1.3 - onTop(row), backEdge(x, y, z));
+  };
+  const hoodShape = (x, y, z, row, s) => {
+    if (h.low) return row < 0.6 ? 1 : lowHood(x, y, z, row, s);
     if (row < 1) return 1;
+    if (h.nose) return noseHood(x, y, z, row);
     const w = mix(h.wide[1], h.wide[0], clamp((x - xHoodB) / (xHoodF - xHoodB)));
     return softMaxAll(0.07, x - (xHoodF - (h.bow ?? 0.1) * (z / h.wide[0]) ** 2), xHoodB - sweep * 0.8 * across(x, z) - x, z - w);
   };
@@ -279,6 +301,18 @@ const buildPanels = (skin, c, b, bins) => {
   body = hood.rest;
   let bonnet = hood.panel;
   hinges.hood = { at: [xHoodB, skin.top(L / 2 - xHoodB) - 0.02, 0], axis: [0, 0, 1], open: 0.95 };
+  if (wholeHood) {
+    // its hinges are in the corners, that are behind the middle of the hood
+    hinges.hood.at = [cornerX, skin.beltAt(cornerX) - 0.03, 0];
+    // the frame around the engine, under the hood
+    const bay = skin.cut(bonnet, (x, y, z) => softMaxAll(0.06, x - (X(h.front) - 0.07), z - (Math.min(...h.wide) - 0.02), xHoodB - 0.02 - x));
+    put("body", "part", bay.outside, { depth: 0.036 });
+    rim("body", "part", bay.edge, 0.06, { hole: true, from: 0.036 });
+    // black plastic between the hood and the windshield
+    const cowl = skin.cut(body, (x, y, z, row) => (row < 1.5 ? 1 : Math.max(x - xHoodB + sweep * across(x, z), xCowl - sweep * across(x, z) - 0.03 - x, z - (skin.roofAt(x) - 0.02))));
+    body = cowl.outside;
+    put("body", "black", cowl.inside);
+  }
 
   const cutTop = (list, group, material, shapes) => {
     for (const s of shapes) {
