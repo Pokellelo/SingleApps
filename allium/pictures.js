@@ -4,7 +4,7 @@
 // same time each frame does a few of them, the ones that waited the most first.
 
 const PICTURE_MS = 4; // to draw them again, in each frame
-const PICTURE_MS_TURNING = 9; // while the player turns the garden
+const PICTURE_MS_TURNING = 6; // while the player turns the garden
 const SHADOW_COLOR = "rgb(18, 12, 30)";
 
 const pictures = new WeakMap(); // plant: { look, shadow }

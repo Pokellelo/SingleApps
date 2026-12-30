@@ -174,6 +174,7 @@ const finishIfClean = () => {
   const { cm, find } = table.bulb;
   dirtyBulbs.shift();
   table.leaving = { cm, age: 0, gold: find === "gold", twin: find === "twin" ? cm * TWIN_SIZE : 0 };
+  if (table.leaving.gold) goldBulbs.push(sizeOfCm(cm).id);
   if (table.leaving.twin) bulbBox[sizeOfCm(table.leaving.twin).id]++;
   const [x, y] = tableLayout().middle;
   const words = { gold: "golden bulb", twin: "twin bulbs, +2" }[find] || `${sizeOfCm(cm).name.toLowerCase()} bulb`;
@@ -190,7 +191,7 @@ const pourAt = ([x, y], seconds) => {
   for (const c of clods) {
     if (!c.left) continue;
     const far = Math.hypot(c.x - x, c.y - y) / (WATER_REACH * (1 + 0.3 * comboPace()) + c.size * 0.5);
-    if (far < 1) c.left -= seconds * WATER_POWER * comboSpeed() * (1.2 - 0.6 * far);
+    if (far < 1) c.left -= seconds * WATER_POWER * (owns("boiler") ? 2 : 1) * comboSpeed() * (1.2 - 0.6 * far);
     if (c.left < 0.12) {
       c.left = 0;
       playSound("plop");
@@ -214,7 +215,7 @@ const cutRoot = (i) => {
   reward("roots", root.points[1], ["#f6e8c0", "#d9bf8a"]);
 };
 
-const near = ([x, y], [x0, y0], [x1, y1]) => distanceToLine(x, y, [x0, y0], [x1, y1]) < CUT_REACH * comboSpeed();
+const near = ([x, y], [x0, y0], [x1, y1]) => distanceToLine(x, y, [x0, y0], [x1, y1]) < CUT_REACH * (owns("scissors") ? 2.2 : 1) * comboSpeed();
 const crosses = (a, b, c, d) => {
   const side = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
   return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
@@ -820,7 +821,7 @@ const cleanInBasket = () => {
         list.push({ cm: from + 0.7 });
       }
   // the golden ones are over the others
-  const golden = finds.gold - (gold ? 1 : 0) - (table.bulb && table.bulb.find === "gold" && table.bulb.found ? 1 : 0);
+  const golden = goldBulbs.length - (gold ? 1 : 0);
   return list.slice(0, IN_BASKET).reverse().map((bulb, i, all) => ({ ...bulb, gold: i >= all.length - golden }));
 };
 

@@ -1,12 +1,14 @@
-// The garden: every bulb goes through STAGES over and over, and each time it
-// finishes it leaves a smaller bulb at its side. The drawing is in plant.js, the
-// row of plants in row.js, the rain in weather.js, the shovel in shovel.js, the
-// table to clean the bulbs in cleaning.js, the sounds in sound.js and ambience.js,
-// the seasons in calendar.js, and the insects in bugs.js, pests.js,
-// bugs3d.js and pov.js.
+// The life of a farmer who only has allium bulbs to sell. Here are the plants,
+// the panels, the saves and the loop. Every bulb goes through STAGES over and
+// over, and each time it finishes it leaves a smaller bulb at its side.
+//
+// The farm: plant.js and pictures.js draw the plants, farm.js what is around
+// them, land.js has the areas and the farmer, shovel.js digs up the bulbs.
+// Other places: cleaning.js, market.js, shops.js and house.js.
+// The world: weather.js, daytime.js, calendar.js, sound.js, ambience.js, and
+// the insects in bugs.js, pests.js, bugs3d.js, scene3d.js and pov.js.
 
 const SAVE_KEY = "allium-save";
-const MAX_PLANTS = 90; // the garden is full, new bulbs are lost
 const OFFSET_SIZE = 0.42; // a new bulb, compared to a grown one
 const GROWTH_PER_CYCLE = 0.3;
 const SPLITS = [3, 5]; // how many new bulbs one can give before it dies of old age
@@ -35,7 +37,8 @@ const field = document.getElementById("field");
 const flowersD = document.getElementById("flowers");
 const flowersWordD = document.getElementById("flowersWord");
 const bulbSizeD = document.getElementById("bulbSize");
-const bloomingD = document.getElementById("blooming");
+const areasD = document.getElementById("areas");
+const mapB = document.getElementById("btn-map");
 const viewButtons = [...document.querySelectorAll("#views [data-view]")];
 const pestsD = document.getElementById("pests");
 const rainD = document.getElementById("rain");
@@ -49,7 +52,7 @@ let plants = [];
 let drops = [];
 let flowers = 0; // that have opened, since the beginning
 let selected = null; // the plant shown in the bottom panel
-let view = "aerial"; // aerial, clean or pov, which is not finished: open allium.html?pov to see its button
+let view = "aerial"; // aerial, clean, house, market, shops or pov, which is not finished: open allium.html?pov to see its button
 let watered = false; // the hints go away once they are followed
 let squashed = false;
 let turned = false;
@@ -62,6 +65,7 @@ const createPlant = (data) => {
   const p = {
     x: 0,
     y: 0,
+    plot: 0, // its area, see land.js
     growth: 0, // stage + progress inside of it, 0 to 8
     size: 1,
     seed: Math.random(),
@@ -106,7 +110,7 @@ const releaseOffset = (p, moreRoom = false) => {
   const shape = plantShape(p);
   const { x, y } = offsetShape(p, shape);
   const rowX = p.rowX + offsetShape(p, shape, 0).x - p.x;
-  if (plants.length < MAX_PLANTS || moreRoom) {
+  if (hasRoom(p.plot) || moreRoom) {
     const mutates = Math.random() < MUTATION_CHANCE;
     // next to its mother, the row follows this order
     plants.splice(
@@ -116,6 +120,7 @@ const releaseOffset = (p, moreRoom = false) => {
         x,
         y,
         rowX,
+        plot: p.plot,
         size: OFFSET_SIZE,
         color: mutates ? randomColor() : p.color,
       }),
@@ -138,7 +143,7 @@ const removePlant = (p) => {
   if (!plants.length) {
     // the garden starts again, somewhere else
     const side = Math.random() < 0.5 ? -1.6 : 1.6;
-    plants.push(createPlant({ x: p.x + side, y: p.y, size: 0.7, color: randomColor() }));
+    plants.push(createPlant({ x: p.x + side, y: p.y, plot: p.plot, size: 0.7, color: randomColor() }));
     layoutRow(plants, 0);
     floatAt(plants[0], "🌱 A new bulb");
   }
@@ -179,11 +184,11 @@ const growPlant = (p, dt) => {
   }
   if (p.growth === SPLIT_STAGE) p.splitAngle = freeAngle(p);
   if (p.growth === STAGES.length) {
-    // it also counts when the garden is full, or nothing would ever die there.
+    // it also counts when the area is full, or nothing would ever die there.
     // The last one always has room, because its mother goes away
     p.splits++;
     const last = p.splits >= p.maxSplits;
-    releaseOffset(p, last && plants.length >= MAX_PLANTS);
+    releaseOffset(p, last && !hasRoom(p.plot));
     p.growth = 0;
     p.leaves = leavesFor(p.size);
     p.leafSeed = Math.random();
@@ -210,15 +215,17 @@ const spreadPlants = (dt) => {
       b.x += (dx / d) * push;
       b.y += (dy / d) * push;
     }
+  plants.forEach(keepInPlot);
 };
 
 /* ---------- Watering ---------- */
 
 const waterPlant = (p) => {
   selected = p;
-  p.water = Math.min(MAX_WATER, p.water + WATER_SECONDS);
+  p.water = Math.min(MAX_WATER, p.water + WATER_SECONDS * wateringPower());
   p.wet = 1;
   watered = true;
+  sendFarmer(p, "water");
   for (let i = 0; i < 14; i++) {
     const a = Math.random() * TAU;
     const r = Math.random() * 0.7;
@@ -275,8 +282,90 @@ const plantAt = (x, y) => {
 // What a tap on a plant does, with or without the shovel
 const usePlant = (p) => (shovelOn ? digUp(p) : waterPlant(p));
 
+// What a tap does on the farm
+const tapFarm = (x, y) => {
+  const ground = toGround(x, y);
+  const plot = plotAt(...ground);
+  const near = (at, by) => Math.hypot(x - at[0], y - at[1]) < by * camera.scale;
+  const isHouse = near(project((HOUSE.x0 + HOUSE.x1) / 2, HOUSE.y1, 2.8), 4.4);
+  const isSign = near(project(...SIGN, 2.4), 2);
+  if (isFarmSeen()) {
+    if (plot >= 0) selectPlot(plot);
+    else if (isHouse) setView("house");
+    else if (isSign) setView("market");
+    return;
+  }
+  const pest = pestAt(x, y);
+  if (pest) {
+    if (hitPest(pest)) {
+      squashed = true;
+      floatText(x, y - 16, "Squashed!");
+    }
+    return;
+  }
+  if (plantingOn && plot >= 0) {
+    plantBulb(...ground, plot);
+    return;
+  }
+  const p = plantAt(x, y);
+  if (p) {
+    if (p.plot !== spot.plot) selectPlot(p.plot);
+    usePlant(p);
+    return;
+  }
+  const cover = covers.reduce((best, c) => {
+    const d = Math.hypot(c.x - ground[0], c.y - 0.5 - ground[1]);
+    return d < best[1] ? [c, d] : best;
+  }, [null, 1.6])[0];
+  if (cover) {
+    spot.plot = cover.plot;
+    workOn(cover);
+  } else if (isHouse) setView("house");
+  else if (isSign) setView("market");
+  else if (plot >= 0 && plot !== spot.plot) selectPlot(plot);
+};
+
+const selectPlot = (plot) => {
+  spot.plot = plot;
+  spot.zoom = 1;
+  if (selected.plot !== plot) selected = plantsIn(plot)[0] || selected;
+};
+const isSelectedSeen = () => !isFarmSeen() && selected.plot === spot.plot;
+
+const fingers = new Map(); // on the screen, id: [x, y]. Two of them zoom
+const spread = () => {
+  const [a, b] = [...fingers.values()];
+  return Math.hypot(a[0] - b[0], a[1] - b[1]);
+};
+const zoomBy = (by, x, y) => {
+  if (by > 0 && isFarmSeen()) {
+    // to the area under the pointer
+    const [gx, gy] = toGround(x, y);
+    const far = (i) => Math.hypot(PLOTS[i].x - gx, PLOTS[i].y - gy);
+    spot.plot = PLOTS.map((_, i) => i).reduce((a, b) => (far(b) < far(a) ? b : a));
+    if (selected.plot !== spot.plot) selected = plantsIn(spot.plot)[0] || selected;
+  }
+  spot.zoom = clamp(spot.zoom + by, 0, 1.3);
+};
+canvas.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  if (view === "aerial") zoomBy(-clamp(e.deltaY, -120, 120) * 0.0016, e.clientX, e.clientY);
+}, { passive: false });
+mapB.addEventListener("click", () => {
+  spot.zoom = isFarmSeen() ? 1 : 0;
+});
+
 let drag = null; // turns the garden
 canvas.addEventListener("pointerdown", (e) => {
+  fingers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (SCENES[view]) {
+    SCENES[view].down?.([e.clientX, e.clientY]);
+    return;
+  }
+  if (fingers.size === 2 && view === "aerial") {
+    drag = { moved: true, spread: spread() };
+    return;
+  }
   if (player) {
     povPointer = [e.clientX, e.clientY];
     return;
@@ -289,16 +378,33 @@ canvas.addEventListener("pointerdown", (e) => {
   drag = { x: e.clientX, y: e.clientY, ...orbit, moved: false };
 });
 window.addEventListener("pointerup", (e) => {
+  fingers.delete(e.pointerId);
+  SCENES[view]?.up?.([e.clientX, e.clientY]);
   povPointer = null;
   tableUp(e.pointerType !== "mouse");
   if (drag && !drag.moved) drag = null; // a moved one is cleared by its click
 });
-window.addEventListener("pointercancel", () => {
+window.addEventListener("pointercancel", (e) => {
+  fingers.delete(e.pointerId);
+  SCENES[view]?.up?.(null);
   povPointer = null;
   tableUp(true);
   drag = null;
 });
 canvas.addEventListener("pointermove", (e) => {
+  if (fingers.has(e.pointerId)) fingers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (SCENES[view]) {
+    canvas.style.cursor = SCENES[view].move?.([e.clientX, e.clientY]) || "default";
+    return;
+  }
+  if (drag && drag.spread) {
+    if (fingers.size < 2) return;
+    const now = spread();
+    const [a, b] = [...fingers.values()];
+    zoomBy(Math.log2(now / drag.spread) * 0.6, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+    drag.spread = now;
+    return;
+  }
   if (player) {
     if (povPointer) povPointer = [e.clientX, e.clientY];
     canvas.style.cursor = "crosshair";
@@ -328,38 +434,42 @@ canvas.addEventListener("pointermove", (e) => {
   }
   const { clientX: x, clientY: y } = e;
   if (shovelOn) canvas.style.cursor = SHOVEL_CURSOR;
+  else if (plantingOn) canvas.style.cursor = "copy";
+  else if (isFarmSeen()) canvas.style.cursor = plotAt(...toGround(x, y)) >= 0 ? "pointer" : "grab";
   else canvas.style.cursor = pestAt(x, y) || plantAt(x, y) ? "pointer" : "grab";
 });
 
 canvas.addEventListener("click", (e) => {
   const moved = drag && drag.moved;
   drag = null;
-  if (moved || view === "pov" || view === "clean") return;
-  const pest = pestAt(e.clientX, e.clientY);
-  if (pest) {
-    if (hitPest(pest)) {
-      squashed = true;
-      floatText(e.clientX, e.clientY - 16, "Squashed!");
-    }
-    return;
-  }
-  const p = plantAt(e.clientX, e.clientY);
-  if (p) usePlant(p);
+  if (!moved && view === "aerial") tapFarm(e.clientX, e.clientY);
 });
 
 canvas.addEventListener("keydown", (e) => {
   if (view === "pov") return;
-  if (view === "clean") {
-    if (e.key === "Escape") setView("aerial"); // the other keys are in cleaning.js
+  if (view !== "aerial") {
+    if (e.key === "Escape") setView("aerial"); // the other keys of the table are in cleaning.js
+    else SCENES[view]?.key?.(e);
     return;
   }
+  if (e.key === "+" || e.key === "-") spot.zoom = clamp(spot.zoom + (e.key === "+" ? 0.25 : -0.25), 0, 1.3);
+  if (PLOTS[e.key - 1]) selectPlot(e.key - 1);
   if (e.key === " " || e.key === "Enter") {
     e.preventDefault();
-    if (!selected.dying) usePlant(selected);
+    if (isSelectedSeen()) {
+      if (!selected.dying) usePlant(selected);
+    } else {
+      const cover = covers.find((c) => c.plot === spot.plot);
+      if (cover && !isFarmSeen()) workOn(cover);
+    }
   }
-  if (e.key === "Escape") holdShovel(false);
+  if (e.key === "Escape") {
+    holdShovel(false);
+    holdPlanting(false);
+  }
   const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
-  if (step) selected = plants[clamp(plants.indexOf(selected) + step, 0, plants.length - 1)];
+  const here = plantsIn(spot.plot);
+  if (step && here.length) selected = here[clamp(here.indexOf(selected) + step, 0, here.length - 1)];
 });
 
 /* ---------- Panels ---------- */
@@ -382,13 +492,26 @@ const stepBars = STAGES.map(() => {
   return bar;
 });
 
+const areaBs = PLOTS.map((_, i) => {
+  const b = document.createElement("button");
+  b.addEventListener("click", () => selectPlot(i));
+  areasD.append(b);
+  return b;
+});
+
+// The panel when it is not about a plant
+const showPlace = (title, words = "") => {
+  setText(stageNameD, title);
+  setText(bulbSizeD, words);
+};
+
 const setText = (element, text) => {
   if (element.textContent !== String(text)) element.textContent = text;
 };
 
 // Over a plant, in the view that is shown
 const floatAt = ({ x, y }, text) => {
-  if (view === "clean") return; // the garden is not on the screen
+  if (view !== "aerial" && view !== "pov") return; // the garden is not on the screen
   const at = player ? povProject([x, y, player.z < 0 ? -BULB_DEPTH : 1]) : project(x, y, 0.4);
   if (at) floatText(at[0], at[1], text);
 };
@@ -398,16 +521,33 @@ const updateDisplay = () => {
   setText(flowersWordD, flowers === 1 ? "flower" : "flowers");
   updateShovelPanel();
   updateTablePanel();
+  updateWallet();
   updateCard();
   rainD.hidden = rain.amount < 0.05;
   setText(rainD, calendar.snow > 0.5 ? "🌨️" : "🌧️");
   setText(daytimeD, daytime.night > 0.5 ? "🌙" : "☀️");
-  stageStepsD.hidden = player !== null || shovelOn || view === "clean";
-  setText(bloomingD, plants.filter((p) => Math.floor(p.growth) === BLOOM_STAGE).length);
+  const onFarm = view === "aerial";
+  const isFar = onFarm && isFarmSeen();
+  stageStepsD.hidden = player !== null || shovelOn || (view !== "pov" && !(onFarm && isSelectedSeen()));
+  mapB.hidden = !onFarm;
+  areasD.hidden = !isFar;
   if (view === "clean") {
-    const [title, words] = tableTitle();
-    setText(stageNameD, title);
-    setText(bulbSizeD, words);
+    showPlace(...tableTitle());
+    return;
+  }
+  if (SCENES[view]) {
+    showPlace(...SCENES[view].title());
+    return;
+  }
+  if (isFar) {
+    const open = PLOTS.filter((_, i) => isOpen(i)).length;
+    showPlace("Your farm", `${open} of ${PLOTS.length} areas ready · ${plants.length} ${plants.length === 1 ? "plant" : "plants"}`);
+    areaBs.forEach((b, i) => setText(b, isOpen(i) ? `🌱 ${i + 1}` : `🔒 ${i + 1}`));
+    return;
+  }
+  if (onFarm && !isSelectedSeen()) {
+    const left = coversLeft(spot.plot);
+    showPlace(`Area ${spot.plot + 1}`, left ? `${left} ${left === 1 ? "thing" : "things"} left to clear` : "Ready to plant");
     return;
   }
   const splitsLeft = selected.maxSplits - selected.splits;
@@ -438,25 +578,39 @@ const updateHint = () => {
   let hint = "";
   if (player) hint = povHint();
   else if (view === "clean") hint = tableHint();
+  else if (SCENES[view]) hint = SCENES[view].hint();
+  else if (plantingOn) hint = cleanTotal() ? "Tap the soil to plant your smallest clean bulb" : "You need clean bulbs to plant";
+  else if (view === "aerial" && isFarmSeen()) hint = "Tap an area, the house or the market sign";
+  else if (!isOpen(spot.plot)) hint = plotHint(spot.plot);
+  else if (view === "aerial" && !plantsIn(spot.plot).length) hint = "Use the 🌱 button to plant clean bulbs here";
   else if (shovelOn) hint = bulbTotal() ? "Bulbs are fattest after flowering" : "Tap a plant to dig up its bulb";
   else if (alive.length && !squashed) hint = "Tap a pest a few times before it kills the plant";
   else if (!watered) hint = "Tap a plant to water it and it grows faster";
   else if (!turned && view === "aerial") hint = "Drag to turn around the garden";
+  else if (!meals) hint = "You are hungry and weak: buy food at the shops";
   else if (dirtyBulbs.length && dirtyBulbs.length === bulbTotal()) hint = "Tap the dirty bulbs counter to clean them";
+  else if (cleanTotal() >= 3 && money < 5) hint = "Take your clean bulbs to the market";
+  else if (view === "aerial" && !hasRoom(spot.plot)) hint = "This area is full: dig up some bulbs, or work on another one";
   else if (!bulbTotal() && plants.length > 2) hint = "Take the shovel to dig up some bulbs";
   else if (dayInSeason() === 1) hint = SEASONS[calendar.season].effect;
   setText(hintD, hint);
 };
 
 const setView = (next) => {
+  if (SCENES[view]) SCENES[view].close?.();
   view = next;
   if (view !== "clean") stopCombo();
+  if (view !== "aerial") holdPlanting(false);
   for (const b of viewButtons) b.classList.toggle("active", b.dataset.view === view);
   stopPov();
   if (view === "clean") {
     startSound(); // opened with a click or a key, so the browser allows it
     openTable();
     canvas.focus(); // for the arrows and space
+  } else if (SCENES[view]) {
+    startSound();
+    SCENES[view].open?.();
+    canvas.focus();
   } else {
     updateCamera(plants, 1);
   }
@@ -479,10 +633,13 @@ const save = () => {
     finds,
     clock: round(daytime.clock),
     sunrises: daytime.sunrises,
+    land: covers.map((c) => [c.id, c.left]),
+    ...walletData(),
     selected: alive.indexOf(selected),
     plants: alive.map((p) => ({
       x: round(p.x),
       y: round(p.y),
+      plot: p.plot,
       growth: round(p.growth),
       size: round(p.size),
       seed: p.seed,
@@ -507,13 +664,33 @@ const newGarden = () => {
   dirtyBulbs = [];
   finds = noFinds();
   combo.best = 0;
+  coverPlots();
+  emptyWallet();
+};
+
+// Before the farm there was one garden without limits. What is near its middle
+// goes to the first area, and the rest is already dug up
+const moveToFarm = () => {
+  const x = plants.reduce((sum, p) => sum + p.x, 0) / plants.length;
+  const y = plants.reduce((sum, p) => sum + p.y, 0) / plants.length;
+  for (const p of plants) {
+    p.x -= x;
+    p.y -= y;
+  }
+  const near = plants.slice().sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
+  for (const p of near.slice(PLOT_ROOM)) {
+    bulbBox[bulbSize(p).id]++;
+    dirtyBulbs.push(makeDirty(Math.round(bulbCm(p) * 100) / 100));
+  }
+  plants = plants.filter((p) => near.indexOf(p) < PLOT_ROOM);
+  plants.forEach(keepInPlot);
 };
 
 // Saves from the emoji version were only the number of alliums
 const gardenFromCount = (total) => {
   flowers = total;
   plants = [];
-  for (let i = 0; i < Math.min(total, MAX_PLANTS); i++) {
+  for (let i = 0; i < Math.min(total, 90); i++) {
     const a = i * 2.39996;
     const r = 0.95 * Math.sqrt(i);
     plants.push(
@@ -534,6 +711,7 @@ const load = () => {
     const data = JSON.parse(localStorage.getItem(SAVE_KEY));
     if (typeof data === "number" && data >= 1) {
       gardenFromCount(Math.floor(data));
+      moveToFarm();
     } else if (data && data.plants && data.plants.length) {
       plants = data.plants.map((p) =>
         // a finished cycle can only come from rounding
@@ -553,9 +731,20 @@ const load = () => {
       if (data.clock >= 0 && data.clock <= 1) daytime.clock = data.clock;
       daytime.sunrises = Math.floor(data.sunrises) || 0;
       selected = plants[data.selected];
+      loadWallet(data);
+      if (data.land) {
+        const left = new Map(data.land);
+        covers = covers.filter((c) => left.has(c.id));
+        for (const c of covers) c.left = left.get(c.id);
+      } else {
+        updateCalendar(); // the size of the bulbs depends on the season
+        moveToFarm();
+        if (!plants.includes(selected)) selected = plants[0];
+      }
     }
   } catch (e) {}
   selected = selected || plants[0];
+  spot.plot = selected.plot;
 };
 
 const resetGame = () => {
@@ -563,7 +752,9 @@ const resetGame = () => {
   selected = plants[0];
   drops = [];
   digs = [];
+  Object.assign(spot, { plot: 0, zoom: 1 });
   holdShovel(false);
+  holdPlanting(false);
   clearPests();
   stopRain();
   daytime.clock = MORNING;
@@ -572,6 +763,7 @@ const resetGame = () => {
   stopPov();
   watered = squashed = turned = false;
   if (view === "clean") openTable();
+  SCENES[view]?.open?.();
   save();
 };
 
@@ -586,26 +778,36 @@ const frame = (now) => {
   lastTime = now;
   if (!calm.matches) time += dt;
 
-  updateRain(dt);
-  updateDay(dt);
-  updateCalendar();
-  for (const p of [...plants]) growPlant(p, dt);
+  // in bed the night goes by faster, and the pests sleep too
+  for (let i = sleeping ? SLEEP_SPEED : 1; i > 0; i--) {
+    updateRain(dt);
+    updateDay(dt);
+    updateCalendar();
+    for (const p of [...plants]) growPlant(p, dt);
+  }
   spreadPlants(dt);
   layoutRow(plants, dt);
   updateBed(plants, Math.min(1, dt * 1.6));
-  updatePests(dt);
+  if (!sleeping) updatePests(dt);
   updatePlayer(dt);
   updateDrops(dt);
   updateDigs(dt);
+  updateLand(dt);
+  updateFarmer(dt);
+  updateMeals();
   if (view === "clean") updateTable(dt);
+  SCENES[view]?.update(dt);
   updateAmbience(dt);
   if (player) {
     watchSpeed(dt);
     drawPov(dt);
   } else if (view === "clean") {
     drawTable(time);
+  } else if (SCENES[view]) {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    SCENES[view].draw(time);
   } else {
-    updateCamera(plants, Math.min(1, dt * 1.6));
+    updateCamera(plants, Math.min(1, dt * 4));
     drawGarden(plants, drops, selected, time);
   }
   updateDisplay();

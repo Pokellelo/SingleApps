@@ -92,6 +92,21 @@ const SOUNDS = {
     for (let i = 0; i < 5; i++) playNoise(1500 + i * 420, now + i * 0.018, 0.05, 0.45);
     playTone(320, now + 0.08, 0.12, 0.3, 1.8);
   },
+  // the work on the soil
+  hoe: (now) => {
+    playNoise(1300, now, 0.09, 0.5);
+    playTone(130, now, 0.08, 0.3, 0.7);
+  },
+  shovel: (now) => {
+    playNoise(700, now, 0.14, 0.6);
+    playTone(95, now, 0.1, 0.4, 0.7);
+  },
+  pickaxe: (now) => {
+    playTone(1900, now, 0.12, 0.16, 0.9, "triangle");
+    playNoise(3000, now, 0.05, 0.5);
+    playTone(110, now, 0.09, 0.4, 0.7);
+  },
+  coins: (now) => [0, 0.07, 0.13].forEach((wait, i) => playTone(1700 + i * 420, now + wait, 0.22, 0.1, 1, "triangle")),
   // a step is done
   done: (now) => [5, 7, 9].forEach((step, i) => playNote(step, now + 0.12 + i * 0.08, 0.26)),
   // the bulb is clean

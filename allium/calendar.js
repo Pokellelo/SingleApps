@@ -8,16 +8,16 @@ const YEAR_DAYS = SEASON_DAYS * 4;
 // tint: a color over the grass, and how much of it. falls: how many things for
 // each million of px, and their colors. The rest is compared to a normal day:
 // growth, water: how much a click helps, fat: the width of the bulbs, and pests:
-// how often they come
+// how often they come, and price: what a bulb is worth at the market
 const SEASONS = [
   { name: "Spring", icon: "🌸", color: "#d4568c", tint: [122, 178, 70], amount: 0.12, falls: 10, colors: ["#ffd3e4", "#ffb3d0"],
-    growth: 1.35, water: 1, fat: 1, pests: 1, effect: "The plants grow faster" },
+    growth: 1.35, water: 1, fat: 1, pests: 1, price: 1, effect: "The plants grow faster" },
   { name: "Summer", icon: "🌻", color: "#3f8f3a", tint: [196, 178, 62], amount: 0.2, falls: 0, colors: [],
-    growth: 0.85, water: 2, fat: 1, pests: 1.4, effect: "Dry soil: watering helps twice as much, but more pests come" },
+    growth: 0.85, water: 2, fat: 1, pests: 1.4, price: 1, effect: "Dry soil: watering helps twice as much, but more pests come" },
   { name: "Autumn", icon: "🍂", color: "#c4641b", tint: [208, 138, 46], amount: 0.46, falls: 14, colors: ["#d9822b", "#b5471f", "#e3b23c"],
-    growth: 1, water: 1, fat: 1.12, pests: 0.8, effect: "The bulbs are fatter: a good time to dig them up" },
+    growth: 1, water: 1, fat: 1.12, pests: 0.8, price: 1, effect: "The bulbs are fatter: a good time to dig them up" },
   { name: "Winter", icon: "❄️", color: "#3d7fb0", tint: [236, 243, 250], amount: 0.74, falls: 110, colors: ["#ffffff"],
-    growth: 0.4, water: 1, fat: 1, pests: 0.2, effect: "The plants are half asleep, and almost no pests come" },
+    growth: 0.4, water: 1, fat: 1, pests: 0.2, price: 1.35, effect: "The plants are half asleep, but bulbs sell for more" },
 ];
 
 const calendarB = document.getElementById("btn-calendar");
@@ -33,7 +33,7 @@ const calendar = {
   tint: [0, 0, 0],
   amount: 0,
   snow: 0, // 0 to 1, how much of it is winter
-  growth: 1, water: 1, fat: 1, pests: 1, // see SEASONS
+  growth: 1, water: 1, fat: 1, pests: 1, price: 1, // see SEASONS
 };
 
 const updateCalendar = () => {
@@ -49,7 +49,7 @@ const updateCalendar = () => {
   const now = SEASONS[number], next = SEASONS[(number + 1) % 4];
   const turn = ramp(year - number, 1 - 1 / SEASON_DAYS, 1);
   calendar.tint = mix(now.tint, next.tint, turn);
-  for (const part of ["amount", "growth", "water", "fat", "pests"]) calendar[part] = lerp(now[part], next[part], turn);
+  for (const part of ["amount", "growth", "water", "fat", "pests", "price"]) calendar[part] = lerp(now[part], next[part], turn);
   calendar.snow = number === 3 ? 1 - turn : number === 2 ? turn : 0;
 };
 

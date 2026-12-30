@@ -90,43 +90,15 @@ const project = (x, y, z) => {
 const depthOf = (x, y, z) =>
   (x * camera.turnSin + y * camera.turnCos) * camera.cos + z * camera.sin;
 
-// The soil follows the plants, in every view. ease = 1 jumps to the target.
+// The soil under the POV view: the area that the camera looks at
 const updateBed = (plants, ease) => {
-  const xs = plants.map((p) => p.x);
-  const ys = plants.map((p) => p.y);
-  const x0 = Math.min(...xs), x1 = Math.max(...xs);
-  const y0 = Math.min(...ys), y1 = Math.max(...ys);
-  bed.x = lerp(bed.x, (x0 + x1) / 2, ease);
-  bed.y = lerp(bed.y, (y0 + y1) / 2, ease);
-  bed.rx = lerp(bed.rx, (x1 - x0) / 2 + 2.3, ease);
-  bed.ry = lerp(bed.ry, (y1 - y0) / 2 + 2.1, ease);
-};
-
-// Fit every plant (and its full height) between the two panels, from any side
-const updateCamera = (plants, ease) => {
-  camera.sin = Math.sin(orbit.pitch);
-  camera.cos = Math.cos(orbit.pitch);
-  camera.turnSin = Math.sin(orbit.yaw);
-  camera.turnCos = Math.cos(orbit.yaw);
-  camera.x = bed.x;
-  camera.y = bed.y;
-
-  const reach = Math.max(...plants.map((p) => Math.hypot(p.x - bed.x, p.y - bed.y)));
-  const top = 112;
-  const bottom = 100;
-  const tall = 4.5 * camera.cos;
-  const scale = Math.min(
-    150,
-    viewW / (reach * 2 + 5.4),
-    Math.max(120, viewH - top - bottom) / ((reach * 2 + 4) * camera.sin + tall),
-  );
-  camera.scale = lerp(camera.scale, scale, ease);
-  originY = top + (viewH - top - bottom) / 2 + (tall / 2) * camera.scale;
+  const plot = PLOTS[spot.plot];
+  for (const part of ["x", "y", "rx", "ry"]) bed[part] = lerp(bed[part], plot[part], ease);
 };
 
 /* ---------- Ground ---------- */
 
-const bed = { x: 0, y: 0, rx: 2.3, ry: 2.1 };
+const bed = { x: 0, y: 0, rx: 6.5, ry: 4.6 };
 const TILE = 1024; // px of a ground texture...
 const TILE_UNITS = 8; // ...and the world units it covers
 
@@ -198,62 +170,12 @@ const placePattern = (pattern, squash = camera.sin) => {
   return pattern;
 };
 
-const bedEdge = (a) => 1 + 0.035 * Math.sin(a * 3 + 1) + 0.025 * Math.sin(a * 5 + 4);
-
 const drawLawn = () => {
   ctx.fillStyle = placePattern(grassPattern);
   ctx.fillRect(0, 0, viewW, viewH);
   washSeason();
   ctx.fillRect(0, 0, viewW, viewH);
   ctx.globalAlpha = 1;
-};
-
-const drawGround = () => {
-  drawLawn();
-
-  ctx.beginPath();
-  for (let i = 0; i < 90; i++) {
-    const a = (i / 90) * TAU;
-    const [x, y] = project(
-      bed.x + Math.cos(a) * bed.rx * bedEdge(a),
-      bed.y + Math.sin(a) * bed.ry * bedEdge(a),
-      0,
-    );
-    if (i) ctx.lineTo(x, y);
-    else ctx.moveTo(x, y);
-  }
-  ctx.closePath();
-  ctx.fillStyle = placePattern(soilPattern);
-  ctx.fill();
-  if (calendar.snow) {
-    washSeason(0.3 * calendar.snow);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-  }
-  ctx.strokeStyle = "rgba(25, 14, 8, 0.45)";
-  ctx.lineWidth = 0.14 * camera.scale;
-  ctx.stroke();
-
-  // grass blades hanging over the edge
-  const blades = Math.min(700, Math.round((bed.rx + bed.ry) * 45));
-  for (const [part, color] of [[63, 106, 46], [95, 145, 69], [118, 166, 83]].entries()) {
-    ctx.beginPath();
-    for (let i = part; i < blades; i += 3) {
-      const a = ((i + rand(3, i)) / blades) * TAU;
-      const out = bedEdge(a) + (0.12 * rand(4, i)) / bed.rx;
-      const len = 0.14 + 0.2 * rand(5, i);
-      const bx = bed.x + Math.cos(a) * bed.rx * out;
-      const by = bed.y + Math.sin(a) * bed.ry * out;
-      const turn = a + (rand(6, i) - 0.5) * 1.8;
-      const [x0, y0] = project(bx, by, 0);
-      const [x1, y1] = project(bx - Math.cos(turn) * len, by - Math.sin(turn) * len, 0.12);
-      ctx.moveTo(x0, y0);
-      ctx.lineTo(x1, y1);
-    }
-    ctx.strokeStyle = inSeason(color);
-    ctx.lineWidth = Math.max(1, 0.028 * camera.scale);
-    ctx.stroke();
-  }
 };
 
 /* ---------- Shapes ---------- */
@@ -698,18 +620,25 @@ const addGreens = (p, shape, sway, add, liveHeads, shadows) => {
   }
 };
 
-const drawGarden = (plants, drops, selected, time) => {
+const isOnScreen = (p) => {
+  const [x, y] = project(p.x, p.y, 0), s = camera.scale;
+  return x > -3 * s && x < viewW + 3 * s && y > -2 * s && y < viewH + 5 * s;
+};
+
+const drawGarden = (all, drops, selected, time) => {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.lineJoin = "round";
-  drawGround();
+  const plants = all.filter(isOnScreen);
+  drawFarmGround(time);
   drawHoles();
+  drawThingShadows();
 
   const withShadows = daytime.shadowDark > 0.01;
   updatePictures(plants, withShadows);
   if (withShadows) putShadows(plants, time);
 
   // ring around the plant shown in the bottom panel
-  if (plants.length > 1 && selected) {
+  if (all.length > 1 && isSelectedSeen()) {
     const [x, y] = project(selected.x, selected.y, 0);
     const r = 0.95 * camera.scale;
     ctx.beginPath();
@@ -724,6 +653,7 @@ const drawGarden = (plants, drops, selected, time) => {
   // [depth, draw]
   const parts = plants.map((p) => [depthOf(p.x, p.y, 0), () => putPlant(p, time)]);
   const add = (depth, draw) => parts.push([depth, draw]);
+  drawThings(add, time);
   for (const d of drops) {
     if (d.z <= 0) continue; // already in the soil
     add(depthOf(d.plant.x + d.dx, d.plant.y + d.dy, d.z), () =>
@@ -736,8 +666,10 @@ const drawGarden = (plants, drops, selected, time) => {
   pests.forEach(drawPest);
   drawSeasonFall(viewH, time);
   drawDayTint(viewH);
+  drawFarmLights();
   drawAerialRain(time);
   for (const p of plants)
     if (!p.dying) drawHealthBar(p.health, ...project(p.x, p.y, -1.35 * p.size), 0.7 * camera.scale);
   drawSizeTags(plants);
+  drawPlotTags();
 };

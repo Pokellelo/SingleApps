@@ -42,11 +42,13 @@
                 <b id="clean">0</b> <small>clean</small>
             </span>
         </div>
-        <small><span id="blooming">0</span> in bloom <span id="rain" hidden>🌧️</span> <span id="pests"></span><button id="btn-reset" onclick="resetGame()">Clear save</button></small>
+        <small id="wallet"><span title="Money"><i class="coin"></i> <b id="money">0</b></span> <span title="Meals">🍚 <b id="meals">0</b></span> <span id="rain" hidden>🌧️</span> <span id="pests"></span><button id="btn-reset" onclick="resetGame()">Clear save</button><button id="btn-sound" aria-label="Sound" title="Sound"></button></small>
         <div id="views">
-            <button class="active" data-view="aerial">Aerial</button>
+            <button class="active" data-view="aerial">Farm</button>
+            <button data-view="house">House</button>
+            <button data-view="market">Market</button>
+            <button data-view="shops">Shops</button>
             <button data-view="pov" hidden>POV</button>
-            <button id="btn-sound" aria-label="Sound" title="Sound"></button>
         </div>
     </div>
 
@@ -63,10 +65,15 @@
         <small id="bulbSize"></small>
         <div id="bulbBox" hidden></div>
         <div id="washSteps" hidden></div>
+        <div id="areas" hidden></div>
+        <div id="deal" hidden></div>
+        <div id="houseButtons" hidden><button id="btn-sleep">Sleep</button></div>
         <small id="hint"></small>
         <button id="btn-bug" hidden>Change bug</button>
         <button id="btn-garden" hidden>Back to the garden</button>
-        <button id="btn-shovel" aria-pressed="false" aria-label="Shovel" title="Shovel: dig up a bulb">
+        <button id="btn-map" class="round" aria-label="See the whole farm" title="See the whole farm">🗺️</button>
+        <button id="btn-plant" class="round" aria-pressed="false" aria-label="Plant a bulb" title="Plant a clean bulb">🌱</button>
+        <button id="btn-shovel" class="round" aria-pressed="false" aria-label="Shovel" title="Shovel: dig up a bulb">
             <svg viewBox="0 0 24 24" aria-hidden="true">
                 <g transform="rotate(35 12 12)">
                     <path d="M12 14V1.5M8.8 1.5h6.4" stroke="#9c6b3c" stroke-width="2" stroke-linecap="round" />
@@ -74,6 +81,13 @@
                 </g>
             </svg>
         </button>
+    </div>
+
+    <div id="shop" hidden>
+        <button id="shopClose" aria-label="Close">✕</button>
+        <h2 id="shopName"></h2>
+        <p>You have <i class="coin"></i> <b id="shopMoney"></b></p>
+        <div id="shopItems"></div>
     </div>
 
     <div id="bugPicker" hidden>
@@ -91,6 +105,9 @@
 <script type="text/javascript" src="./weather.js"></script>
 <script type="text/javascript" src="./daytime.js"></script>
 <script type="text/javascript" src="./calendar.js"></script>
+<script type="text/javascript" src="./people.js"></script>
+<script type="text/javascript" src="./land.js"></script>
+<script type="text/javascript" src="./farm.js"></script>
 <script type="text/javascript" src="./bugs.js"></script>
 <script type="text/javascript" src="./pests.js"></script>
 <script type="text/javascript" src="./bugs3d.js"></script>
@@ -102,6 +119,9 @@
 <script type="text/javascript" src="./combo.js"></script>
 <script type="text/javascript" src="./finds.js"></script>
 <script type="text/javascript" src="./cleaning.js"></script>
+<script type="text/javascript" src="./market.js"></script>
+<script type="text/javascript" src="./shops.js"></script>
+<script type="text/javascript" src="./house.js"></script>
 <script type="text/javascript" src="./allium.js"></script>
 
 </html>

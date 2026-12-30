@@ -35,7 +35,53 @@ const holdShovel = (on) => {
   bulbBoxD.hidden = !on;
   stageNameD.hidden = bulbSizeD.hidden = on;
 };
-shovelB.addEventListener("click", () => holdShovel(!shovelOn));
+shovelB.addEventListener("click", () => {
+  holdPlanting(false);
+  holdShovel(!shovelOn);
+});
+
+/* ---------- Planting ---------- */
+
+const PLANTED_SIZE = { small: 0.45, medium: 0.68, large: 0.88, giant: 1 };
+const plantB = document.getElementById("btn-plant");
+let plantingOn = false;
+
+const holdPlanting = (on) => {
+  plantingOn = on;
+  plantB.setAttribute("aria-pressed", on);
+};
+plantB.addEventListener("click", () => {
+  holdShovel(false);
+  holdPlanting(!plantingOn);
+});
+
+// How many clean bulbs there are of each size, the ones that can be used
+const cleanBox = () => {
+  const box = { ...bulbBox };
+  for (const b of dirtyBulbs) box[sizeOfCm(b.cm).id]--;
+  return box;
+};
+const cleanTotal = () => bulbTotal() - dirtyBulbs.length;
+
+const plantBulb = (x, y, plot) => {
+  const at = { x, y };
+  const box = plainBox(); // the golden ones are to sell
+  const size = BULB_SIZES.find(({ id }) => box[id] > 0);
+  if (!isOpen(plot)) floatAt(at, "Clear this area first");
+  else if (!size) floatAt(at, "No clean bulbs");
+  else if (!hasRoom(plot)) floatAt(at, "This area is full");
+  else {
+    bulbBox[size.id]--;
+    selected = createPlant({ x, y, plot, size: PLANTED_SIZE[size.id], color: randomColor() });
+    keepInPlot(selected);
+    plants.push(selected);
+    spot.plot = plot;
+    sendFarmer(at, "plant");
+    playSound("plop");
+    floatAt(at, "🌱 Planted");
+    save();
+  }
+};
 
 const digUp = (p) => {
   // the new bulb at its side stays in the soil
@@ -50,6 +96,7 @@ const digUp = (p) => {
   dirtyBulbs.push(makeDirty(Math.round(bulbCm(p) * 100) / 100));
   floatAt(p, `+1 ${size.name.toLowerCase()} bulb, ${bulbCm(p).toFixed(1)} cm`);
   digs.push({ plant: p, age: 0 });
+  sendFarmer(p, "shovel");
   removePlant(p);
 };
 
@@ -175,7 +222,7 @@ const sizeCounts = BULB_SIZES.map(({ name, color }, i) => {
 });
 
 const updateShovelPanel = () => {
-  shovelB.hidden = view === "pov" || view === "clean";
+  shovelB.hidden = plantB.hidden = view !== "aerial";
   if (shovelOn && shovelB.hidden) holdShovel(false);
   if (shovelOn) BULB_SIZES.forEach(({ id }, i) => setText(sizeCounts[i], bulbBox[id]));
 };
