@@ -330,7 +330,7 @@ let geometries = new Map();
 const NO_SHADOW = new Set(["glass", "glassSide", "lens", "neon", "cabinLed", "sticker", "logos", "leaf", "tireText"]);
 const OUTSIDE = new Set(["paint", "hood", "roof", "trunk", "kit", "part", "roofwing", "overfender", "tire", "tread"]);
 // The back of the metal and the small things: the reflection goes without them
-const BEHIND = new Set(["under", "headliner", "trim", "seam", "bolt", "disc", "caliper", "darkSteel", "tireText", "rubber", "sticker", "logos", "leaf", "housing", "bulb"]);
+const BEHIND = new Set(["under", "headliner", "trim", "seam", "bolt", "lug", "disc", "caliper", "darkSteel", "tireText", "rubber", "sticker", "logos", "leaf", "housing", "bulb"]);
 const meshOf = (name, geometry) => {
   if (!mats[name]) console.warn("No material", name);
   const mesh = new THREE.Mesh(geometry, mats[name] ?? mats.black);
@@ -462,12 +462,13 @@ const buildWheels = () => {
   current.wheelR = R;
   const kinds = {};
   current.wheels = [];
+  current.stars = [];
   for (const rear of [false, true]) {
     const x = rear ? skin.xR : skin.xF;
     const arch = rear ? skin.archR : skin.archF;
     const width = (c.tw + (rear ? c.twR ?? 0 : 0)) + b.offset * 0.012 + (b.fenders === "stock" ? 0 : 0.03);
     const key = width.toFixed(3);
-    const bins = (kinds[key] ??= wheelBins({ style: b.rim, inches, R, width, tire: b.tire, dish: b.dish * 0.016, brakes: b.brakes }));
+    const bins = (kinds[key] ??= wheelBins({ style: b.rim, inches, R, width, tire: b.tire, dish: b.dish * 0.016, brakes: b.brakes, lugs: b.lugs, spinner: b.spinner }));
     const zBody = skin.wallAt(skin.sOf(x), skin.R + arch + 0.02).at.z;
     const zFace = zBody - 0.03 + b.offset * 0.014 + (b.fenders === "bolt" ? 0.045 : 0);
     for (const s of [1, -1]) {
@@ -475,8 +476,11 @@ const buildWheels = () => {
       pivot.position.set(x, R, s * (zFace - width / 2));
       const spin = new THREE.Group();
       const still = new THREE.Group();
-      kinds[key].cache ??= Object.fromEntries(["w", "b"].map((g) => [g, Object.fromEntries(Object.entries(bins.groups[g]).map(([m, soup]) => [m, soup.geometry()]))]));
-      for (const [g, into] of [["w", spin], ["b", still]]) {
+      kinds[key].cache ??= Object.fromEntries(["w", "b", "s"].map((g) => [g, Object.fromEntries(Object.entries(bins.groups[g] ?? {}).map(([m, soup]) => [m, soup.geometry()]))]));
+      const star = new THREE.Group();
+      spin.add(star);
+      current.stars.push(star);
+      for (const [g, into] of [["w", spin], ["b", still], ["s", star]]) {
         for (const [m, geo] of Object.entries(kinds[key].cache[g])) {
           const mesh = new THREE.Mesh(geo, mats[m]);
           mesh.castShadow = m !== "tireText";
@@ -531,6 +535,8 @@ const paintCar = () => {
   mats.tireLine.color.set(TIRES[b.tire]?.color ?? 0xf0efe9);
 
   mats.seat2.color.set(b.seatColor);
+  mats.seat2.map = FABRICS[b.fabric] ?? FABRICS.plain;
+  mats.lug.color.set(b.lugColor);
   mats.belts.color.set(b.beltColor);
   mats.cage.color.set(b.cageColor);
   mats.engineTop.color.set(b.engineColor);
@@ -636,6 +642,10 @@ const SEQUENCE = ["R0", "R1", "R2", "L0", "L1", "L2"].map((k) => mats["seq" + k]
 let blink = 0;
 let fire = 0;
 const blinkFor = (s) => { blink = s; wake(); };
+// how fast the spinners turn, in radians for each second. They stop slowly
+let whirl = 0;
+const WHIRL = 15;
+const turnStars = () => { whirl = WHIRL; wake(); };
 const fireExhaust = () => { fire = 1.7; wake(); };
 
 const applyLights = () => {
@@ -751,6 +761,13 @@ const step = (dt) => {
   if (blink > 0) {
     blink = Math.max(0, blink - dt);
     applyLights();
+    wake(50);
+  }
+  if (b.spinner !== "none" && (whirl > 0 || flags.spin)) {
+    whirl = Math.max(0, whirl - dt * 2.4);
+    // while the car turns they do not stop
+    const speed = Math.max(whirl, flags.spin ? 5 : 0);
+    current.stars.forEach((s) => { s.rotation.z -= speed * dt; });
     wake(50);
   }
   if (fire > 0) {

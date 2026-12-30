@@ -77,6 +77,24 @@ const RIMS = {
   },
 };
 
+// A second star over the rim, that keeps turning when the wheel stops. R: how far it
+// goes, z: over the spokes
+const SPINNERS = {
+  blades: (add, R, z) => {
+    for (let i = 0; i < 3; i++) add("chrome", spoke(0.012, R, (k) => (k < 0.6 ? mix(0.03, 0.085, (k / 0.6) ** 1.6) : mix(0.085, 0.006, ((k - 0.6) / 0.4) ** 1.7)), (k) => z + 0.012 - 0.006 * k, 0.007, 0.01, 0.09, 18), put3(0, 0, 0, 0, 0, (i / 3) * Math.PI * 2));
+  },
+  star: (add, R, z) => {
+    for (let i = 0; i < 5; i++) add("chrome", spoke(0.012, R, (k) => 0.062 * (1 - k) + 0.004, (k) => z + 0.014 - 0.007 * k, 0.007, 0.012), put3(0, 0, 0, 0, 0, (i / 5) * Math.PI * 2));
+  },
+  daggers: (add, R, z) => {
+    for (let i = 0; i < 4; i++) {
+      const p = put3(0, 0, 0, 0, 0, (i / 4) * Math.PI * 2);
+      add("chrome", spoke(0.012, R * 0.34, () => 0.018, () => z + 0.012, 0.007, 0.005), p);
+      add("chrome", spoke(R * 0.34, R, (k) => (k < 0.25 ? mix(0.02, 0.07, k * 4) : mix(0.07, 0.003, (k - 0.25) / 0.75)), (k) => z + 0.013 - 0.005 * k, 0.007, 0.014, 0, 16), p);
+    }
+  },
+};
+
 const TIRES = {
   sport: {}, semi: { slick: 1 }, stretch: { stretch: 1 }, letters: { text: "#f2f1ec" }, whitewall: { line: 0.028 },
   redline: { line: 0.008, color: 0xd01c1c }, drag: { slick: 1, tall: 0.02, wide: 1.25, text: "#f2c21a" }, cross: { knobs: 1, tall: 0.022 },
@@ -122,7 +140,7 @@ const treadTexture = (() => {
 mats.tread = standard(0x151617, 0.95, 0, { bumpMap: treadTexture, bumpScale: 3 });
 
 // Geometry of one wheel. inches: size of the rim. R: radius of the tire
-const wheelBins = ({ style, inches, R, width, tire, dish = 0, brakes = "stock" }) => {
+const wheelBins = ({ style, inches, R, width, tire, dish = 0, brakes = "stock", lugs = "stock", spinner = "none" }) => {
   const bins = new Bins();
   const t = TIRES[tire] ?? {};
   const rim = Math.min((inches * 0.0254) / 2, R - 0.035);
@@ -139,7 +157,23 @@ const wheelBins = ({ style, inches, R, width, tire, dish = 0, brakes = "stock" }
   ], 64));
   bins.add("w", "rim", turned([[0, z - 0.008], [0.028, z - 0.01], [0.034, z - 0.018], [0.062, z - 0.024], [0.07, z - 0.07]], 40));
   RIMS[style]?.(bins, rim - 0.01, width, z);
-  around(bins, "bolt", cyl(0.0075, 0.0075, 0.02, 6).rotateX(Math.PI / 2).translate(0, 0.046, z - 0.014), 5);
+  // the nuts. Under a spinner there is no room for the long ones
+  const nut = (m, points, seg = 6) => around(bins, m, turned(points.map(([r, k]) => [r, z + k]), seg).translate(0, 0.046, 0), 5);
+  if (lugs === "stock") around(bins, "bolt", cyl(0.0075, 0.0075, 0.02, 6).rotateX(Math.PI / 2).translate(0, 0.046, z - 0.014), 5);
+  else if (spinner !== "none") nut("lug", [[0.0092, -0.024], [0.0092, -0.002], [0.006, 0.0], [0, 0.0]]);
+  else if (lugs === "spike") {
+    nut("lug", [[0.0098, -0.024], [0.0098, 0.012], [0.0085, 0.014]]);
+    nut("lug", [[0.0085, 0.013], [0.0078, 0.02], [0.0008, 0.05], [0, 0.05]], 16);
+  } else {
+    // long and open
+    nut("lug", [[0.0098, -0.024], [0.0098, 0.028], [0.0085, 0.031], [0.0058, 0.031], [0.0058, 0.016]], 10);
+    nut("rimDark", [[0.0059, 0.017], [0, 0.017]], 10);
+  }
+  if (spinner !== "none") {
+    const add = (m, g, p) => bins.add("s", m, g, p);
+    SPINNERS[spinner]?.(add, rim - 0.034, z);
+    add("chrome", turned([[0.036, z + 0.003], [0.036, z + 0.014], [0.028, z + 0.022], [0.012, z + 0.027], [0, z + 0.027]], 36));
+  }
 
   // tire
   const tw = w / 2;

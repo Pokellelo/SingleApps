@@ -48,6 +48,102 @@ const podTexture = drawn(128, 128, (g) => {
 });
 mats.pod = new THREE.MeshBasicMaterial({ map: podTexture });
 
+// Where the front seats are: the head goes behind the frame of the windshield
+const seatX = (skin, c, info) => (c.seatX ? skin.toX(c.seatX) : Math.max(info.xHead - 0.42, info.doors[0].xr + 0.22));
+
+// The cloth of a seat, in its place: the drawing goes across the car, and from the
+// front of the seat to the head
+const cloth = (geo, matrix) => {
+  const g = matrix ? geo.applyMatrix4(matrix) : geo;
+  const p = g.attributes.position;
+  const uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) {
+    uv[i * 2] = p.getZ(i);
+    uv[i * 2 + 1] = p.getY(i) * 0.5 - p.getX(i);
+  }
+  return g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+};
+
+// White takes the color of the seat, and black stays black
+const FABRICS = {
+  plain: patternTexture(8, 0.1, (g, s) => { g.fillStyle = "#fff"; g.fillRect(0, 0, s, s); }),
+  // little marks, close together at one end and far at the other
+  fade: patternTexture(256, 0.17, (g, s) => {
+    g.fillStyle = "#fff";
+    g.fillRect(0, 0, s, s);
+    g.fillStyle = "#08080a";
+    for (let j = 0; j < 16; j++) for (let i = 0; i < 9; i++) {
+      const w = 28 * (j / 15) ** 0.8 + 2;
+      const x = ((i + (j % 2) * 0.5) * s) / 8 - 16 + (28 - w) / 2;
+      g.beginPath();
+      g.moveTo(x + 5, j * 16 + 1);
+      g.lineTo(x + w + 5, j * 16 + 1);
+      g.lineTo(x + w - 1, j * 16 + 15);
+      g.lineTo(x - 1, j * 16 + 15);
+      g.fill();
+    }
+  }),
+  // pepita, of the old German cars
+  pepita: patternTexture(128, 0.034, (g, s) => {
+    g.fillStyle = "#fff";
+    g.fillRect(0, 0, s, s);
+    g.fillStyle = "#0b0b0d";
+    const h = s / 2;
+    g.fillRect(0, 0, h, h);
+    for (const [x, y] of [[h, 0], [0, h]]) for (const k of [0, 0.5]) {
+      g.beginPath();
+      g.moveTo(x + k * h, y + h);
+      g.lineTo(x + h, y + k * h);
+      g.lineTo(x + h, y + (k + 0.25) * h);
+      g.lineTo(x + (k + 0.25) * h, y + h);
+      g.fill();
+    }
+  }),
+  tartan: patternTexture(256, 0.13, (g, s) => {
+    g.fillStyle = "#fff";
+    g.fillRect(0, 0, s, s);
+    for (const turn of [0, 1]) for (const [x, w, k] of [[0, 84, "rgba(0,0,0,.52)"], [118, 14, "rgba(0,0,0,.4)"], [160, 6, "rgba(0,0,0,.85)"], [208, 14, "rgba(0,0,0,.4)"]]) {
+      g.fillStyle = k;
+      if (turn) g.fillRect(0, x, s, w);
+      else g.fillRect(x, 0, w, s);
+    }
+  }),
+  quilt: patternTexture(128, 0.062, (g, s) => {
+    const h = s / 2;
+    // each diamond is a small pillow
+    for (const [x, y] of [[h, h], [0, 0], [s, 0], [0, s], [s, s]]) {
+      g.save();
+      g.beginPath();
+      g.moveTo(x, y - h); g.lineTo(x + h, y); g.lineTo(x, y + h); g.lineTo(x - h, y);
+      g.clip();
+      const f = g.createRadialGradient(x - 6, y - 10, 4, x, y, h * 0.95);
+      f.addColorStop(0, "#fff");
+      f.addColorStop(0.55, "#d4d4d4");
+      f.addColorStop(1, "#3c3c3e");
+      g.fillStyle = f;
+      g.fillRect(x - h, y - h, s, s);
+      g.restore();
+    }
+  }),
+  camo: patternTexture(256, 0.3, (g, s) => {
+    g.fillStyle = "#fff";
+    g.fillRect(0, 0, s, s);
+    let n = 7;
+    const any = () => ((n = (n * 16807) % 2147483647) % 1000) / 1000;
+    for (const k of ["#9a9a9a", "#4c4c4c", "#121212"]) for (let i = 0; i < 9; i++) {
+      const [x, y, r] = [any() * s, any() * s, 14 + any() * 20];
+      g.fillStyle = k;
+      const blob = Array.from({ length: 5 }, () => [any() * 58 - 29, any() * 34 - 17, r * (0.5 + any() * 0.6)]);
+      // again at the other sides, so the cloth has no lines
+      for (const ox of [-s, 0, s]) for (const oy of [-s, 0, s]) for (const [a, e, q] of blob) {
+        g.beginPath();
+        g.ellipse(x + a + ox, y + e + oy, q, q * 0.62, 0, 0, 7);
+        g.fill();
+      }
+    }
+  }),
+};
+
 const buildInterior = (skin, c, b, info, bins) => {
   const { xCowl, xHead, xBackT, xBackB } = info;
   const floor = 0.2;
@@ -57,8 +153,7 @@ const buildInterior = (skin, c, b, info, bins) => {
   const four = info.doors.length > 1;
   const sweep = c.glass.sweep ?? 0.2;
 
-  // where people sit: the head goes behind the frame of the windshield
-  const xs = c.seatX ? skin.toX(c.seatX) : Math.max(xHead - 0.42, d0.xr + 0.22);
+  const xs = seatX(skin, c, info);
   const inside = skin.halfAt(xs) - 0.07;
   const zs = inside * 0.52;
   const roofY = c.open ? 1.15 : skin.heightAt(xs - 0.2, zs);
@@ -134,7 +229,40 @@ const buildInterior = (skin, c, b, info, bins) => {
   add("steel", bar([xl, floor + 0.2, 0], [xl - 0.012, floor + 0.2 + tall, 0], 0.006));
   if (b.shifter === "pistol") add("wood", roundBox(0.035, 0.12, 0.03, 0.012), put3(xl - 0.018, floor + 0.24 + tall, 0, 0, 0, 0.2));
   else add({ stock: "black", weighted: "titanium", tall: "red" }[b.shifter] ?? "black", b.shifter === "weighted" ? cyl(0.017, 0.02, 0.055, 24) : new THREE.SphereGeometry(0.024, 20, 14), put3(xl - 0.012, floor + 0.21 + tall, 0));
-  add("black", bar([xl - 0.2, floor + 0.17, rhd * 0.05], [xl - 0.04, floor + 0.24, rhd * 0.05], 0.013));
+  if (!b.hydro) add("black", bar([xl - 0.2, floor + 0.17, rhd * 0.05], [xl - 0.04, floor + 0.24, rhd * 0.05], 0.013));
+  else {
+    // hydraulic: a tall lever beside the gears, with its pump and its two hoses
+    const [x, y, z] = [xl - 0.13, floor + 0.175, rhd * 0.055];
+    add("darkSteel", roundBox(0.2, 0.012, 0.07, 0.003), put3(x, y, z));
+    for (const s of [-1, 1]) add("alloy", plate([[-0.05, 0], [0.045, 0], [0.024, 0.085], [-0.02, 0.085]], 0.005), put3(x, y, z + s * 0.018));
+    add("steel", cyl(0.007, 0.007, 0.05, 12), put3(x, y + 0.066, z, Math.PI / 2));
+    add("alloy", bar([x, y + 0.05, z], [x - 0.02, y + 0.25, z], 0.0085, 14));
+    add("red", bar([x - 0.0185, y + 0.235, z], [x - 0.033, y + 0.375, z], 0.0165, 18));
+    for (const k of [0, 0.35, 0.7, 1]) add("black", cyl(0.0178, 0.0178, 0.006, 18), put3(x - 0.0185 - k * 0.0145, y + 0.235 + k * 0.14, z, 0, 0, 0.1));
+    add("steel", bar([x + 0.004, y + 0.03, z], [x + 0.1, y + 0.032, z], 0.014, 16));
+    add("blue", cyl(0.016, 0.016, 0.03, 16), put3(x + 0.075, y + 0.055, z));
+    for (const s of [-1, 1]) add("steel", pipe([[x + 0.1, y + 0.032, z + s * 0.006], [x + 0.15, y + 0.03, z + s * 0.025], [x + 0.2, y - 0.01, z + s * 0.03]], 0.0045, 8));
+  }
+
+  // fire extinguisher, on the floor in front of the seat of the passenger
+  if (b.extinguisher !== "none") {
+    const l = Math.min(0.32, inside * 0.52);
+    const p = put3(xs + 0.4, floor + 0.1, -rhd * zs, 0, -0.08, 0);
+    const m = { red: "red", white: "white", chrome: "chrome" }[b.extinguisher] ?? "red";
+    const r = 0.053;
+    // along z, with the valve at the side of the door
+    const s = -rhd;
+    add(m, turned([[0, -l / 2], [r * 0.7, -l / 2 + 0.004], [r, -l / 2 + 0.022], [r, l / 2 - 0.045], [r * 0.8, l / 2 - 0.016], [r * 0.36, l / 2], [0, l / 2]].map(([a, k]) => [a, k * s]), 32), p);
+    add("steel", cyl(0.017, 0.017, 0.03, 18), p.clone().multiply(put3(0, 0, s * (l / 2 + 0.012), Math.PI / 2)));
+    add("black", roundBox(0.03, 0.024, 0.075, 0.006), p.clone().multiply(put3(0, 0.016, s * (l / 2 + 0.05), s * 0.22)));
+    add("black", roundBox(0.022, 0.01, 0.085, 0.004), p.clone().multiply(put3(0, 0.043, s * (l / 2 + 0.048), s * -0.28)));
+    add("white", cyl(0.014, 0.014, 0.008, 18), p.clone().multiply(put3(0.02, 0, s * (l / 2 + 0.022), 0, 0, Math.PI / 2)));
+    // the label, and the two bands that hold it
+    add(m === "white" ? "red" : "white", new THREE.CylinderGeometry(r + 0.0008, r + 0.0008, l * 0.3, 20, 1, true, Math.PI * 0.75, Math.PI * 0.9), p.clone().multiply(put3(0, 0, 0, Math.PI / 2)));
+    for (const k of [-0.3, 0.26]) add("darkSteel", new THREE.CylinderGeometry(r + 0.003, r + 0.003, 0.02, 32, 1, true), p.clone().multiply(put3(0, 0, k * l * s, Math.PI / 2)));
+    add("darkSteel", roundBox(0.09, 0.012, l * 0.9, 0.003), p.clone().multiply(put3(0, -r - 0.008, 0)));
+    for (const k of [-0.3, 0.26]) add("darkSteel", roundBox(0.02, 0.03, 0.025, 0.003), p.clone().multiply(put3(0, -r - 0.022, k * l * s)));
+  }
 
   // seats
   const seat = (x, z, y, wide = 0.5) => {
@@ -143,9 +271,9 @@ const buildInterior = (skin, c, b, info, bins) => {
     const back = 0.36;
     if (b.seats === "stock") {
       add("seat", roundBox(0.5, 0.13, wide, 0.05, 4), at(0.02, -0.02, 0, 0.12));
-      add("seat2", roundBox(0.4, 0.03, wide * 0.56, 0.015, 3), at(0.03, 0.04, 0, 0.12));
+      add("seat2", cloth(roundBox(0.4, 0.03, wide * 0.56, 0.015, 3), at(0.03, 0.04, 0, 0.12)));
       add("seat", roundBox(0.13, h * 0.86, wide * 0.94, 0.055, 4), at(-0.3, h * 0.4, 0, back));
-      add("seat2", roundBox(0.03, h * 0.66, wide * 0.52, 0.015, 3), at(-0.232, h * 0.42, 0, back));
+      add("seat2", cloth(roundBox(0.03, h * 0.66, wide * 0.52, 0.015, 3), at(-0.232, h * 0.42, 0, back)));
       for (const s of [-1, 1]) {
         add("seat", roundBox(0.12, h * 0.6, 0.075, 0.035, 3), at(-0.225, h * 0.36, s * wide * 0.38, back));
         add("seat", roundBox(0.4, 0.07, 0.08, 0.035, 3), at(0.03, 0.045, s * wide * 0.4, 0.12));
@@ -170,7 +298,7 @@ const buildInterior = (skin, c, b, info, bins) => {
       return [P(-hw, wing), P(-hw + 0.03, wing * 0.9), P(-hw * 0.72, 0.012), P(0, 0), P(hw * 0.72, 0.012), P(hw - 0.03, wing * 0.9), P(hw, wing), P(hw * 0.86, -thick), P(0, -thick - 0.012), P(-hw * 0.86, -thick)];
     });
     add(b.seats === "carbon" ? "carbon" : "seat", loft(shell(0, 0.02), { smooth: true }));
-    add("seat2", loft(rows.slice(1, 9).map(([dx, dy, w], i, all) => {
+    add("seat2", cloth(loft(rows.slice(1, 9).map(([dx, dy, w], i, all) => {
       const p = all[Math.max(0, i - 1)];
       const q = all[Math.min(all.length - 1, i + 1)];
       const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
@@ -178,7 +306,7 @@ const buildInterior = (skin, c, b, info, bins) => {
       const hw = w * 0.3;
       const P = (zz, out) => [x + dx + n[0] * out, y + (dy + n[1] * out) * k, z + zz];
       return [P(-hw, 0.012), P(-hw * 0.8, 0.034), P(hw * 0.8, 0.034), P(hw, 0.012)];
-    })));
+    }))));
     for (const s of [-1, 1]) {
       add("belts", pipe([[x - 0.42, y + 0.53 * k, z + s * 0.05], [x - 0.33, y + 0.5 * k, z + s * 0.075], [x - 0.2, y + 0.26 * k, z + s * 0.085], [x - 0.08, y + 0.06, z + s * 0.04]], 0.011, 6).scale(1, 1, 1));
       add("belts", pipe([[x - 0.12, y + 0.05, z + s * 0.21], [x - 0.06, y + 0.06, z + s * 0.1], [x - 0.05, y + 0.055, z]], 0.011, 6));
@@ -194,7 +322,7 @@ const buildInterior = (skin, c, b, info, bins) => {
       add("seat", roundBox(0.46, 0.14, inside * 1.86, 0.05, 3), put3(x, low, 0, 0, 0, 0.12));
       const h = Math.min(0.52, skin.heightAt(x - 0.35, 0.3) - low - 0.06);
       add("seat", roundBox(0.12, h, inside * 1.8, 0.05, 3), put3(x - 0.3, low + h * 0.5, 0, 0, 0, 0.4));
-      for (const s of [-1, 1]) add("seat2", roundBox(0.03, h * 0.7, inside * 0.6, 0.014), put3(x - 0.232, low + h * 0.52, s * inside * 0.46, 0, 0, 0.4));
+      for (const s of [-1, 1]) add("seat2", cloth(roundBox(0.03, h * 0.7, inside * 0.6, 0.014), put3(x - 0.232, low + h * 0.52, s * inside * 0.46, 0, 0, 0.4)));
     }
   }
 
@@ -260,6 +388,7 @@ const buildInterior = (skin, c, b, info, bins) => {
   }
 };
 
+mats.seat2.map = FABRICS.plain;
 mats.wood = standard(0x6b3a1c, 0.35, 0);
 mats.suede = standard(0x2a2a2d, 1);
 mats.green = standard(0x1f7a3a, 0.8);

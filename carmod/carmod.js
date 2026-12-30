@@ -115,7 +115,7 @@ const prepare = () => {
 };
 
 // Only colors and materials: no need to make the car again
-const QUICK = new Set(["color", "color2", "finish", "livery", "number", "hoodSkin", "roofSkin", "trunkSkin", "kitSkin", "wingSkin", "roofWingSkin", "mirrorSkin", "rimColor", "caliper", "seatColor", "beltColor", "cageColor", "engineColor", "tint", "headTint", "drlColor", "headColor", "fogColor", "fogs", "tails", "neonColor", "plate", "bannerColor", "rake", "camber", "drop", "doorStyle", "grille", "flame"]);
+const QUICK = new Set(["color", "color2", "finish", "livery", "number", "hoodSkin", "roofSkin", "trunkSkin", "kitSkin", "wingSkin", "roofWingSkin", "mirrorSkin", "rimColor", "caliper", "seatColor", "beltColor", "cageColor", "engineColor", "tint", "headTint", "drlColor", "headColor", "fogColor", "fogs", "tails", "neonColor", "plate", "bannerColor", "rake", "camber", "drop", "doorStyle", "grille", "flame", "fabric", "lugColor"]);
 
 let timer = 0;
 const change = (values, { keep = true, redraw = true } = {}) => {
@@ -169,6 +169,11 @@ const look = (v, quick) => {
   }
   if (v === "cabin") return lookFrom(right * 98, 22, 2.9, [info.xHead - 0.5, 0.66, right * 0.3], quick);
   if (v === "dash") return lookFrom(180 - right * 5, 13, 0.82, [info.xCowl - 0.4, skin.beltAt(info.xCowl - 0.3) - 0.06, right * 0.1], quick, 62);
+  const xs = seatX(skin, c, info);
+  if (v === "seats") return lookFrom(right * 76, 27, 1.9, [xs - 0.02, 0.64, right * 0.3], quick, 40);
+  if (v === "console") return lookFrom(180 - right * 52, 34, 0.95, [xs + 0.2, 0.5, 0], quick, 45);
+  if (v === "passenger") return lookFrom(right * -102, 30, 1.5, [xs + 0.36, 0.36, right * -0.4], quick, 40);
+  if (v === "nuts") return lookFrom(66, 8, 1.15, [skin.xF, 0.32, skin.halfAt(skin.xF)], quick);
   if (v === "wheel") return lookFrom(74, 5, 2.7, [skin.xF, 0.36, skin.halfAt(skin.xF)], quick);
   const target = v[2] < 5 ? [Math.cos((v[0] * Math.PI) / 180) * (c.L / 2 - 1.1), v[3] ?? 0.5, 0] : [0, 0.52, 0];
   lookFrom(v[0], v[1], v[2] * (c.L / 4.5), target, quick);
@@ -193,6 +198,7 @@ const drawMoves = () => {
       e.setAttribute("aria-pressed", wanted[id] > 0);
       return e;
     }),
+    ...(build.spinner === "none" ? [] : [make("button", { textContent: say(["Spinners", "Spinners"]), onclick: turnStars })]),
     ...(build.flame === "none" ? [] : [make("button", { textContent: say(["Flames", "Llamas"]), onclick: fireExhaust })]),
     (() => {
       const e = make("button", { textContent: say(["Spin", "Rotar"]), onclick: () => { flags.spin = !flags.spin; wake(); drawMoves(); } });
@@ -285,6 +291,7 @@ const pictureFor = (kind, id) => {
 const chosenLook = (g) => {
   if (g.show) toggle(g.show, true);
   if (g.blink && build[g.key] === "led") blinkFor(3.5);
+  if (g.whirl && build[g.key] !== "none") turnStars();
   if (g.fire && build[g.key] !== "none") fireExhaust();
   if (g.look) look(g.look, true);
 };
