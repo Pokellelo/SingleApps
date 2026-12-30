@@ -366,7 +366,10 @@ const drawPov = (dt) => {
   // over the 3D scene
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, viewW, viewH);
-  if (b.z > 0) drawRainLines(viewH, time, 0.05);
+  if (b.z > 0) {
+    drawSeasonFall(viewH, time);
+    drawRainLines(viewH, time, 0.05);
+  }
   drawMarks();
   if (b.warned && plants.includes(b.hurting))
     drawHealthBar(Math.min(0.97, b.hurting.health), viewW / 2, viewH - 150, 160);

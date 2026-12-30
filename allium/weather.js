@@ -1,6 +1,6 @@
-// Rain comes now and then. It makes everything grow a bit faster, fills the
-// underground ponds, and brings the pests of the soil while the ones of the
-// surface hide.
+// Rain comes now and then. It makes everything grow a bit faster, makes
+// the soil wet, and brings the pests of the soil while the ones of the
+// surface hide. In winter it looks like snow, see drawSeasonFall().
 
 const RAIN_GROWTH = 0.35; // extra growth while it rains
 const RAIN_SECONDS = [18, 32]; // how long it lasts
@@ -40,8 +40,9 @@ const rainWeight = (kind) => lerp(1, kind.zone === "under" ? 3 : 0.3, rain.amoun
 
 // Falling lines over the top `height` px of the screen
 const drawRainLines = (height, time, slant = 0.12) => {
-  if (rain.amount < 0.02) return;
-  const lines = Math.round((viewW * height * rain.amount) / 5200);
+  const amount = rain.amount * (1 - calendar.snow);
+  if (amount < 0.02) return;
+  const lines = Math.round((viewW * height * amount) / 5200);
   ctx.beginPath();
   for (let i = 0; i < lines; i++) {
     const length = 14 + 22 * rand(31, i);
@@ -61,7 +62,7 @@ const drawAerialRain = (time) => {
   ctx.fillStyle = `rgba(22, 34, 58, ${0.26 * rain.amount})`;
   ctx.fillRect(0, 0, viewW, viewH);
   ctx.beginPath();
-  const rings = Math.round((viewW * viewH * rain.amount) / 9000);
+  const rings = Math.round((viewW * viewH * rain.amount * (1 - calendar.snow)) / 9000);
   for (let i = 0; i < rings; i++) {
     const beat = time * 1.7 + rand(41, i);
     const turn = Math.floor(beat);

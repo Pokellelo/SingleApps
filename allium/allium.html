@@ -42,14 +42,20 @@
                 <b id="clean">0</b> <small>clean</small>
             </span>
         </div>
-        <small><span id="blooming">0</span> in bloom <span id="daytime">☀️</span> <span id="rain" hidden>🌧️</span> <span id="pests"></span><button id="btn-reset" onclick="resetGame()">Clear save</button></small>
+        <small><span id="blooming">0</span> in bloom <span id="rain" hidden>🌧️</span> <span id="pests"></span><button id="btn-reset" onclick="resetGame()">Clear save</button></small>
         <div id="views">
             <button class="active" data-view="aerial">Aerial</button>
-            <button data-view="under">Underground</button>
-            <button data-view="pov">POV</button>
+            <button data-view="pov" hidden>POV</button>
             <button id="btn-sound" aria-label="Sound" title="Sound"></button>
         </div>
     </div>
+
+    <button id="btn-calendar" aria-expanded="false" aria-controls="calendarYear" title="Calendar">
+        <span id="seasonName"></span>
+        <b id="dayNumber"></b>
+        <small><span id="daytime">☀️</span> <span id="clock"></span></small>
+    </button>
+    <div id="calendarYear" hidden></div>
 
     <div id="stagePanel">
         <b id="stageName"></b>
@@ -80,9 +86,11 @@
 
 </body>
 <script type="text/javascript" src="./plant.js"></script>
-<script type="text/javascript" src="./underground.js"></script>
+<script type="text/javascript" src="./pictures.js"></script>
+<script type="text/javascript" src="./row.js"></script>
 <script type="text/javascript" src="./weather.js"></script>
 <script type="text/javascript" src="./daytime.js"></script>
+<script type="text/javascript" src="./calendar.js"></script>
 <script type="text/javascript" src="./bugs.js"></script>
 <script type="text/javascript" src="./pests.js"></script>
 <script type="text/javascript" src="./bugs3d.js"></script>

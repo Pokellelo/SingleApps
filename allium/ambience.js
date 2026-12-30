@@ -114,10 +114,10 @@ const updateAmbience = (dt) => {
   if (!sound || !soundOn || sound.audio.state !== "running") return;
   garden ||= makeGarden();
   const now = sound.audio.currentTime;
-  const wet = rain.amount;
+  const wet = rain.amount * (1 - 0.85 * calendar.snow); // the snow makes no noise
 
   const deep = player !== null && player.z < 0;
-  glide(garden.muffle, deep ? 420 : view === "under" ? 2600 : 18000);
+  glide(garden.muffle, deep ? 420 : 18000);
   glide(garden.volume, GARDEN_VOLUME * (view === "clean" ? 0.45 : 1)); // the table has its own music
   glide(garden.low, wet * 0.16);
   glide(garden.high, wet * 0.05);
@@ -126,14 +126,14 @@ const updateAmbience = (dt) => {
     // more of them when the sun comes out, few with rain and none at night
     const dawn = daytime.clock < DAY_PART / 2 ? daytime.glow : 0;
     nextSound.bird = (1.6 + Math.random() * 4.5) * (1 - 0.55 * dawn);
-    if (Math.random() < (1 - daytime.night) * (1 - 0.8 * wet)) pick(BIRD_SONGS)(now + 0.02, pick(garden.perches));
+    if (Math.random() < (1 - daytime.night) * (1 - 0.8 * wet) * (1 - 0.6 * calendar.snow)) pick(BIRD_SONGS)(now + 0.02, pick(garden.perches));
   }
 
   CRICKETS.forEach(({ pitch, perch, every }, i) => {
     if ((nextSound.crickets[i] -= dt) > 0) return;
     // now and then one of them rests
     nextSound.crickets[i] = every * (0.96 + Math.random() * 0.08) + (Math.random() < 0.06 ? 2.5 : 0);
-    const volume = 0.06 * ramp(daytime.night, 0.35, 1) * (1 - 0.85 * wet);
+    const volume = 0.06 * ramp(daytime.night, 0.35, 1) * (1 - 0.85 * wet) * (1 - calendar.snow);
     if (volume < 0.002) return;
     for (let k = 0; k < 3; k++) playTone(pitch, now + 0.01 + k * 0.042, 0.036, volume, 1, "sine", garden.perches[perch]);
   });

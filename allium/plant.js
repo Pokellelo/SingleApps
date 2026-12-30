@@ -6,7 +6,8 @@
 
 const TAU = Math.PI * 2;
 const canvas = document.getElementById("garden");
-const ctx = canvas.getContext("2d");
+// where everything is drawn: the screen, or for a moment a picture, see pictures.js
+let ctx = canvas.getContext("2d");
 
 /* ---------- Helpers ---------- */
 
@@ -199,9 +200,16 @@ const placePattern = (pattern, squash = camera.sin) => {
 
 const bedEdge = (a) => 1 + 0.035 * Math.sin(a * 3 + 1) + 0.025 * Math.sin(a * 5 + 4);
 
-const drawGround = () => {
+const drawLawn = () => {
   ctx.fillStyle = placePattern(grassPattern);
   ctx.fillRect(0, 0, viewW, viewH);
+  washSeason();
+  ctx.fillRect(0, 0, viewW, viewH);
+  ctx.globalAlpha = 1;
+};
+
+const drawGround = () => {
+  drawLawn();
 
   ctx.beginPath();
   for (let i = 0; i < 90; i++) {
@@ -217,13 +225,18 @@ const drawGround = () => {
   ctx.closePath();
   ctx.fillStyle = placePattern(soilPattern);
   ctx.fill();
+  if (calendar.snow) {
+    washSeason(0.3 * calendar.snow);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
   ctx.strokeStyle = "rgba(25, 14, 8, 0.45)";
   ctx.lineWidth = 0.14 * camera.scale;
   ctx.stroke();
 
   // grass blades hanging over the edge
   const blades = Math.min(700, Math.round((bed.rx + bed.ry) * 45));
-  for (const [part, color] of ["#3f6a2e", "#5f9145", "#76a653"].entries()) {
+  for (const [part, color] of [[63, 106, 46], [95, 145, 69], [118, 166, 83]].entries()) {
     ctx.beginPath();
     for (let i = part; i < blades; i += 3) {
       const a = ((i + rand(3, i)) / blades) * TAU;
@@ -237,7 +250,7 @@ const drawGround = () => {
       ctx.moveTo(x0, y0);
       ctx.lineTo(x1, y1);
     }
-    ctx.strokeStyle = color;
+    ctx.strokeStyle = inSeason(color);
     ctx.lineWidth = Math.max(1, 0.028 * camera.scale);
     ctx.stroke();
   }
@@ -480,7 +493,7 @@ const plantShape = (p) => {
   const splitting = ramp(g, 7, 7.95);
   // without health the whole plant dries
   const sick = ramp(1 - p.health, 0.1, 1);
-  const bulb = BULB_RADIUS * p.size * (1 + 0.16 * ramp(g, 6, 7.2) - 0.16 * ramp(g, 7.3, 8));
+  const bulb = BULB_RADIUS * p.size * calendar.fat * (1 + 0.16 * ramp(g, 6, 7.2) - 0.16 * ramp(g, 7.3, 8));
   const shape = {
     // fattens after flowering, then gives the extra to its offset
     bulb,
@@ -691,32 +704,9 @@ const drawGarden = (plants, drops, selected, time) => {
   drawGround();
   drawHoles();
 
-  const parts = []; // [depth, draw]
-  const add = (depth, draw) => parts.push([depth, draw]);
-  const liveHeads = plants.length <= 10;
-
-  ctx.beginPath();
-  for (const p of plants) {
-    const shape = plantShape(p);
-    const sway = swayOf(p, time);
-    const turn = p.seed * TAU;
-
-    shadowBall([p.x, p.y, shape.bulb * 0.5], shape.bulb);
-    add(depthOf(p.x, p.y, 0) - 0.5, () => {
-      if (shape.roots > 0.01) drawRoots(p, shape.bulb, shape.roots);
-    });
-    add(depthOf(p.x, p.y, shape.bulb * 0.5), () => drawBulb(p.x, p.y, shape.bulb, turn, p.wet));
-
-    if (p.growth >= 7) {
-      const o = offsetShape(p, shape);
-      shadowBall([o.x, o.y, o.r * 0.5], o.r);
-      add(depthOf(o.x, o.y, o.r * 0.5), () => drawBulb(o.x, o.y, o.r, turn + 1, p.wet));
-    }
-
-    addGreens(p, shape, sway, add, liveHeads, true);
-  }
-  ctx.fillStyle = `rgba(18, 12, 30, ${0.34 * daytime.shadowDark})`;
-  ctx.fill();
+  const withShadows = daytime.shadowDark > 0.01;
+  updatePictures(plants, withShadows);
+  if (withShadows) putShadows(plants, time);
 
   // ring around the plant shown in the bottom panel
   if (plants.length > 1 && selected) {
@@ -731,6 +721,9 @@ const drawGarden = (plants, drops, selected, time) => {
     ctx.setLineDash([]);
   }
 
+  // [depth, draw]
+  const parts = plants.map((p) => [depthOf(p.x, p.y, 0), () => putPlant(p, time)]);
+  const add = (depth, draw) => parts.push([depth, draw]);
   for (const d of drops) {
     if (d.z <= 0) continue; // already in the soil
     add(depthOf(d.plant.x + d.dx, d.plant.y + d.dy, d.z), () =>
@@ -741,7 +734,10 @@ const drawGarden = (plants, drops, selected, time) => {
   for (const part of parts) part[1]();
   drawDigs(time);
   pests.forEach(drawPest);
+  drawSeasonFall(viewH, time);
   drawDayTint(viewH);
   drawAerialRain(time);
+  for (const p of plants)
+    if (!p.dying) drawHealthBar(p.health, ...project(p.x, p.y, -1.35 * p.size), 0.7 * camera.scale);
   drawSizeTags(plants);
 };

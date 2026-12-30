@@ -1,7 +1,7 @@
 // The pests come from the soil, the grass or the air, eat until they are full
-// and leave. A plant without health dies. Their place is in the row of the
-// side view; above the ground they are also shown in the aerial views, next to
-// the plant they go for.
+// and leave. A plant without health dies. Their place is in the row of row.js,
+// and the views show them next to the plant they go for. From above, the ones
+// of the soil walk on it.
 
 const FIRST_PEST_SECONDS = 30;
 const MAX_PESTS = 14;
@@ -137,8 +137,8 @@ const movePest = (a, x, z, dt, wobble) => {
   }
 };
 
-// The plants are not in the same place in the row and in the garden. Out of the
-// side view, the pest walks from the old plant to the new one with this shift.
+// The plants are not in the same place in the row and in the garden: the pest
+// walks from the old plant to the new one with this shift.
 const changeTarget = (a, target) => {
   const from = pestPlace(a);
   a.target = target;
@@ -196,7 +196,7 @@ const updatePests = (dt) => {
   if (nextPest <= 0) {
     const limit = Math.min(MAX_PESTS, (player ? 3 : 1) + Math.round(3 * rain.amount) + Math.floor(plants.length / 2));
     if (pests.length < limit) spawnPest();
-    nextPest = (20 + Math.random() * 20) / (1 + plants.length / 15) / (player ? 2.5 : 1) / (1 + rain.amount);
+    nextPest = (20 + Math.random() * 20) / (1 + plants.length / 15) / (player ? 2.5 : 1) / (1 + rain.amount) / calendar.pests;
   }
   for (const a of [...pests]) {
     if (a.hits > 0) {
@@ -228,9 +228,6 @@ const hitPest = (a, power = 1) => {
 
 /* ---------- On the screen ---------- */
 
-// the POV view shows it behind the list of bugs
-const isSideView = () => view === "under" || (view === "pov" && !player);
-
 // Where it is in the garden, [x, y, z], with the ground at z = 0
 const pestPlace = (a) => {
   const p = a.target;
@@ -238,12 +235,13 @@ const pestPlace = (a) => {
   return [p.x + a.x - p.rowX + a.shift[0], p.y + lean + a.shift[1], a.z];
 };
 
-// null when the current view does not show it
 const pestOnScreen = (a) => {
-  if (isSideView()) return project(a.x, 0, a.z);
-  if (a.kind.zone === "under") return null;
   const [x, y, z] = pestPlace(a);
-  return project(x, y, z + plantShape(a.target).base);
+  const { base, bulb } = plantShape(a.target);
+  if (a.kind.zone !== "under") return project(x, y, z + base);
+  // on the soil, in front of the bulb
+  const [px, py] = project(x, y, 0.05);
+  return [px, py + bulb * 0.9 * camera.scale];
 };
 
 const pestAt = (x, y) => {
@@ -251,7 +249,7 @@ const pestAt = (x, y) => {
   let bestDistance = Math.max(22, camera.scale * 0.32);
   for (const a of alivePests()) {
     const at = pestOnScreen(a);
-    const d = at ? Math.hypot(x - at[0], y - at[1]) : Infinity;
+    const d = Math.hypot(x - at[0], y - at[1]);
     if (d < bestDistance) {
       bestDistance = d;
       best = a;
@@ -261,16 +259,18 @@ const pestAt = (x, y) => {
 };
 
 const drawPest = (a) => {
-  const at = pestOnScreen(a);
-  if (!at) return;
-  const [x, y] = at;
+  const [x, y] = pestOnScreen(a);
   // never too small to be seen (and tapped) in a big garden
   const size = Math.max(7, a.kind.size * camera.scale);
-  const alpha = 1 - clamp(Math.max((a.dead - 0.7) / 0.8, a.leaving - LEAVE_SECONDS + 1));
+  const under = a.kind.zone === "under";
+  const out = under ? ramp(a.z, DEEP, DEEP + 0.8) : 1; // it comes out of the soil
+  const alpha = out * (1 - clamp(Math.max((a.dead - 0.7) / 0.8, a.leaving - LEAVE_SECONDS + 1)));
+  // the ones of the soil stay flat on it
+  const angle = under ? (Math.cos(a.angle) < 0 ? Math.PI : 0) : a.angle;
   // from the other side of the garden it looks the other way
-  const behind = !isSideView() && camera.turnCos < 0;
+  const behind = camera.turnCos < 0;
   drawBug(ctx, a.kind, x, y, size, {
-    angle: behind ? Math.PI - a.angle : a.angle, flip: behind ? !a.flip : a.flip, steps: a.steps, flap: a.flap, eating: a.eating, stun: a.stun, dead: a.hits <= 0,
+    angle: behind ? Math.PI - angle : angle, flip: (under ? angle !== 0 : a.flip) !== behind, steps: a.steps, flap: a.flap, eating: a.eating, stun: a.stun, dead: a.hits <= 0,
   }, alpha);
 
   // hits left, once it got the first one

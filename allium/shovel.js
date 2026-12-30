@@ -1,5 +1,5 @@
 // The shovel: digs up a bulb, measures it and adds it to the dirty ones, see
-// cleaning.js. It works in the aerial and the underground views.
+// cleaning.js. It works in the aerial view.
 
 // Width of the bulb in cm. A grown one is large, and only giant for a while
 // after flowering, when it is at its fattest.
@@ -63,22 +63,10 @@ const updateDigs = (dt) => {
 // The hole that is left, it fills up little by little
 const drawHoles = () => {
   const s = camera.scale;
-  const under = isSideView();
   for (const { plant: p, age } of digs) {
     const open = ramp(age, 0.3, 0.7) * (1 - ramp(age, HOLE_SECONDS * 0.6, HOLE_SECONDS));
     if (open < 0.01) continue;
-    const r = Math.max(0.3, (under ? rowShape(p) : plantShape(p)).bulb * 1.25);
-    if (under) {
-      const [x, top] = project(p.rowX, 0, 0);
-      const deep = (BULB_DEPTH + r) * s * open;
-      ctx.beginPath();
-      ctx.moveTo(x - r * 1.5 * s, top);
-      ctx.bezierCurveTo(x - r * s, top + deep * 0.4, x - r * s, top + deep, x, top + deep);
-      ctx.bezierCurveTo(x + r * s, top + deep, x + r * s, top + deep * 0.4, x + r * 1.5 * s, top);
-      ctx.fillStyle = "rgba(14, 7, 3, 0.62)";
-      ctx.fill();
-      continue;
-    }
+    const r = Math.max(0.3, plantShape(p).bulb * 1.25);
     const [x, y] = project(p.x, p.y, 0);
     const flat = Math.max(0.25, camera.sin);
     oval(ctx, x, y, r * 1.45 * s, r * 1.45 * s * flat, `rgba(122, 82, 54, ${0.75 * open})`);
@@ -119,14 +107,12 @@ const drawShovel = (x, y, turn, size) => {
 // The plant comes out with the shovel, and then flies to the counter
 const drawDigs = (time) => {
   const s = camera.scale;
-  const under = isSideView();
   for (const { plant: p, age } of digs) {
     if (age > DIG_SECONDS) continue;
-    const q = under ? inRow(p) : p;
-    const shape = under ? rowShape(p) : plantShape(p);
+    const shape = plantShape(p);
     const r = shape.bulb;
-    const [x, y] = project(q.x, q.y, under ? bulbZ(r) : r * 0.6);
-    const lift = ramp(age, 0.35, 0.85) * (under ? BULB_DEPTH + 0.7 : 0.9) * s;
+    const [x, y] = project(p.x, p.y, r * 0.6);
+    const lift = ramp(age, 0.35, 0.85) * 0.9 * s;
     const fly = ramp(age, 0.85, DIG_SECONDS);
     const box = dirtyD.getBoundingClientRect();
     const size = lerp(1, 0.15, fly);
@@ -136,17 +122,10 @@ const drawDigs = (time) => {
     ctx.scale(size, size);
     ctx.rotate(age < 0.35 ? Math.sin(age * 45) * 0.04 : 0);
     ctx.translate(-x, -y);
-    if (under) {
-      if (shape.roots > 0.01) drawRootSystem(p, r, shape.roots, time);
-      drawShank(p, r, shape);
-      drawBuriedBulb(p.rowX, r, p.seed * TAU);
-      drawBites(p, r);
-    } else {
-      if (shape.roots > 0.01) drawRoots(p, r, shape.roots);
-      drawTurned(p.x, p.y, 0, r, BULB_PROFILE, 16, p.seed * TAU, SKIN, 0.07);
-    }
+    if (shape.roots > 0.01) drawRoots(p, r, shape.roots);
+    drawTurned(p.x, p.y, 0, r, BULB_PROFILE, 16, p.seed * TAU, SKIN, 0.07);
     const parts = [];
-    addGreens(q, shape, swayOf(p, time), (depth, draw) => parts.push([depth, draw]), true, false);
+    addGreens(p, shape, swayOf(p, time), (depth, draw) => parts.push([depth, draw]), true, false);
     parts.sort((a, b) => a[0] - b[0]);
     for (const part of parts) part[1]();
     ctx.restore();
@@ -166,7 +145,6 @@ const drawDigs = (time) => {
 // While the shovel is in the hand each bulb has the letter of its size
 const drawSizeTags = (plants) => {
   if (!shovelOn) return;
-  const under = isSideView();
   ctx.save();
   ctx.font = "bold 11px sans-serif";
   ctx.textAlign = "center";
@@ -174,7 +152,7 @@ const drawSizeTags = (plants) => {
   for (const p of plants) {
     if (p.dying) continue;
     const { letter, color } = bulbSize(p);
-    const [x, y] = under ? project(p.rowX, 0, -BULB_DEPTH) : project(p.x, p.y, 0.25 * p.size);
+    const [x, y] = project(p.x, p.y, 0.25 * p.size);
     oval(ctx, x, y, 11, 11, "rgba(20, 14, 10, 0.8)");
     oval(ctx, x, y, 9.5, 9.5, color);
     ctx.fillStyle = "#20140c";

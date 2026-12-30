@@ -290,7 +290,7 @@ const pieceOf = (name, b, info) => {
 let geometries = new Map();
 
 const NO_SHADOW = new Set(["glass", "glassSide", "lens", "neon", "cabinLed", "sticker", "leaf", "tireText"]);
-const OUTSIDE = new Set(["paint", "hood", "roof", "trunk", "kit", "part", "overfender", "tire", "tread"]);
+const OUTSIDE = new Set(["paint", "hood", "roof", "trunk", "kit", "part", "roofwing", "overfender", "tire", "tread"]);
 // The back of the metal and the small things: the reflection goes without them
 const BEHIND = new Set(["under", "headliner", "trim", "seam", "bolt", "disc", "caliper", "darkSteel", "tireText", "rubber", "sticker", "leaf", "housing", "bulb"]);
 const meshOf = (name, geometry) => {
@@ -450,7 +450,9 @@ const paintCar = () => {
   for (const k of ["hood", "roof", "trunk"]) setPaint(mats[k], b.color, b.finish, b[k + "Skin"]);
   setPaint(mats.kit, b.color, b.finish, b.kitSkin);
   setPaint(mats.wing, b.color, b.finish, b.wingSkin);
-  setPaint(mats.mirror, b.color, b.finish, b.kitSkin === "carbon" ? "carbon" : "body");
+  setPaint(mats.mirror, b.color, b.finish, b.mirrorSkin);
+  setPaint(mats.handle, b.color, b.finish, b.handleSkin);
+  setPaint(mats.roofwing, b.color, b.finish, b.roofWingSkin);
   setPaint(mats.overfender, b.color, b.finish, b.kitSkin);
   setPaint(mats.part, b.color, b.finish);
   setPaint(mats.carbon, "#111", "gloss", "carbon");
@@ -877,7 +879,7 @@ const pictureOf = (bins, from, { w = 160, h = 104, back = "#e6e4dd", zoom = 1, u
 const pictureOfCar = (id) => {
   const c = CARS[id];
   setPlace("studio");
-  buildCar(c, { ...STOCK, color: c.color, turbo: c.turbo ?? "none", ...c.stock, car: id });
+  buildCar(c, stockOf(id));
   for (let i = 0; i < 40; i++) step(0.05);
   const [w, h] = [480, 176];
   const eye = new THREE.PerspectiveCamera(4.9, w / h, 1, 80);

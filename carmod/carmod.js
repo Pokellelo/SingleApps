@@ -25,7 +25,6 @@ let build = null;
 let section = "styles";
 let history = [];
 
-const stockOf = (id) => ({ ...STOCK, color: CARS[id].color, turbo: CARS[id].turbo ?? "none", ...CARS[id].stock, car: id });
 
 /* ---------- 1. The poster of cars ---------- */
 
@@ -55,6 +54,8 @@ const openCar = (id) => {
   carId = id;
   const c = CARS[id];
   build = { ...stockOf(id), ...saved.builds[id], car: id };
+  // before, the roof wing was one of the trunk wings
+  if (build.wing === "window") Object.assign(build, { wing: "none", roofWing: "window" });
   history = [];
   section = "styles";
   document.body.className = "tuning";
@@ -90,7 +91,7 @@ const rebuild = () => {
 };
 
 // Only colors and materials: no need to make the car again
-const QUICK = new Set(["color", "color2", "finish", "livery", "number", "hoodSkin", "roofSkin", "trunkSkin", "kitSkin", "wingSkin", "rimColor", "caliper", "seatColor", "beltColor", "cageColor", "engineColor", "tint", "headTint", "drlColor", "headColor", "fogColor", "fogs", "tails", "neonColor", "plate", "bannerColor", "rake", "camber", "drop", "doorStyle"]);
+const QUICK = new Set(["color", "color2", "finish", "livery", "number", "hoodSkin", "roofSkin", "trunkSkin", "kitSkin", "wingSkin", "roofWingSkin", "mirrorSkin", "rimColor", "caliper", "seatColor", "beltColor", "cageColor", "engineColor", "tint", "headTint", "drlColor", "headColor", "fogColor", "fogs", "tails", "neonColor", "plate", "bannerColor", "rake", "camber", "drop", "doorStyle"]);
 
 let timer = 0;
 const change = (values, { keep = true, redraw = true } = {}) => {
@@ -228,6 +229,12 @@ const PICTURE = {
     bins.add("body", "steel", cyl(0.026, 0.026, 0.05, 20), put3(0.06, 0, 0, 0, 0, Math.PI / 2));
     return pictureOf(bins, [-1, 0.45, 0.75], { zoom: 1.1 });
   },
+  mirror: (id) => {
+    const bins = new Bins();
+    const style = id === "stock" ? current.c.mirror ?? "square" : id;
+    if (style !== "none") makeMirror(style, (m, geo) => bins.add("body", m, geo), { ...build, mirrorVisor: false });
+    return pictureOf(bins, [-1, 0.3, 0.45], { zoom: 1.2 });
+  },
   wing: (id) => {
     const bins = new Bins();
     buildParts(current.skin, current.c, { ...STOCK, wing: id }, { ...current.info, hinges: {} }, bins);
@@ -237,7 +244,7 @@ const PICTURE = {
   },
 };
 const pictureFor = (kind, id) => {
-  const key = kind === "wing" ? `${carId}-${id}-${build.color}` : `${kind}-${id}-${place}-${kind === "rim" ? build.rimColor + build.color : ""}`;
+  const key = kind === "mirror" ? [kind, id, carId, build.color, build.mirrorSkin, build.mirrorTint, place].join() : kind === "wing" ? [carId, id, build.color, build.wingSkin, build.trunkSkin].join() : `${kind}-${id}-${place}-${kind === "rim" ? build.rimColor + build.color : ""}`;
   return (pics[key] ??= PICTURE[kind](id));
 };
 
@@ -274,9 +281,20 @@ const drawGroup = (g) => {
     }
     box.append(list);
   }
-  if (g.kind === "color") {
+  if (g.kind === "skin") {
+    // the materials, and any color
+    const own = value[0] === "#";
+    const list = make("div", { className: "options" });
+    for (const [id, ...name] of [...SKINS, ["own", "Other color", "Otro color"]]) {
+      const e = make("button", { onclick: () => choose(id === "own" ? (own ? value : build.color2) : id) }, make("span", { textContent: say(name) }));
+      e.setAttribute("aria-pressed", id === (own ? "own" : value));
+      list.append(e);
+    }
+    box.append(list);
+  }
+  if (g.kind === "color" || (g.kind === "skin" && value[0] === "#")) {
     const list = make("div", { className: "swatches" });
-    for (const k of COLORS[g.from]) {
+    for (const k of COLORS[g.from ?? "body"]) {
       const e = make("button", { onclick: () => choose(k), title: k, ariaLabel: k });
       e.style.background = k;
       e.setAttribute("aria-pressed", k === value);
@@ -385,6 +403,7 @@ $("btn-random").onclick = () => {
     if (!g.key || (g.when && !g.when(next, CARS[carId])) || Math.random() > 0.3) continue;
     if (g.kind === "chips" || g.kind === "pics") next[g.key] = random(g.options)[0];
     if (g.kind === "color" && g.key !== "cabin") next[g.key] = random(COLORS[g.from]);
+    if (g.kind === "skin") next[g.key] = random([...SKINS.map((s) => s[0]), next.color2]);
   }
   if (next.color === next.color2) next.color2 = next.color === "#ffffff" ? "#0c0d0f" : "#ffffff";
   change(next);

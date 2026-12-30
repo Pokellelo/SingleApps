@@ -83,13 +83,28 @@ const drawWorms = () => {
 };
 
 // Two that grew together, with their tips near each other so that both fit
-// under the same peel
+// under the same peel. The one at the right is behind
+const TWINS = [
+  { x: 0.37, y: 0.08, turn: -0.24, wide: 0.56, tall: 0.82 },
+  { x: -0.37, y: 0.08, turn: 0.24, wide: 0.63, tall: 0.92 },
+];
+
+// Each one has half of the roots, at its own base. t goes from -0.5 to 0.5.
+// Gives where the root starts and its direction
+const twinRoot = (t) => {
+  const { x, y, turn, wide, tall } = TWINS[t < 0 ? 1 : 0];
+  const across = t < 0 ? t * 2 + 0.5 : t * 2 - 0.5;
+  const px = across * 0.5 * wide, py = (BULB_BOTTOM - 0.08) * tall;
+  const c = Math.cos(turn), s = Math.sin(turn);
+  return [x + px * c - py * s, y + px * s + py * c, Math.PI / 2 + turn - across * 1.7];
+};
+
 const drawTwins = () => {
-  for (const side of [1, -1]) {
+  for (const { x, y, turn, wide, tall } of TWINS) {
     ctx.save();
-    ctx.translate(side * 0.37, 0.08);
-    ctx.rotate(side * -0.24);
-    ctx.scale(side > 0 ? 0.56 : 0.63, side > 0 ? 0.82 : 0.92);
+    ctx.translate(x, y);
+    ctx.rotate(turn);
+    ctx.scale(wide, tall);
     drawCleanBulb();
     ctx.restore();
   }

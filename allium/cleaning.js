@@ -99,6 +99,7 @@ const partsOf = (bulb) => {
     const length = (0.45 + 0.2 * bulb.roots) * (0.7 + 0.6 * rand(seed, i + 170));
     let x = t * 0.75, y = BULB_BOTTOM - 0.06;
     let a = Math.PI / 2 - t * 2.3;
+    if (bulb.find === "twin") [x, y, a] = twinRoot(t);
     const points = [[x, y]];
     for (let k = 0; k < 8; k++) {
       a = lerp(a + (rand(seed, i * 9 + k + 200) - 0.5) * 1.1, Math.PI / 2, 0.08);
@@ -903,6 +904,14 @@ const drawTool = () => {
   } else if (table.byKeys) drawHand(x, y, table.tool === "hand");
 };
 
+const drawHalo = (x, y, r, color, alpha) => {
+  const halo = ctx.createRadialGradient(x, y, 0, x, y, r);
+  halo.addColorStop(0, `rgba(${color}, ${alpha})`);
+  halo.addColorStop(1, `rgba(${color}, 0)`);
+  ctx.fillStyle = halo;
+  ctx.fillRect(x - r, y - r, r * 2, r * 2);
+};
+
 const drawTable = (time) => {
   camera.sin = camera.turnCos = 1; // straight from above
   camera.cos = camera.turnSin = camera.x = camera.y = 0;
@@ -910,8 +919,7 @@ const drawTable = (time) => {
   originY = viewH / 2;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const place = tableLayout();
-  ctx.fillStyle = placePattern(grassPattern);
-  ctx.fillRect(0, 0, viewW, viewH);
+  drawLawn();
   drawBlanket(place);
   drawPatches(place);
   const waiting = dirtyBulbs.slice(1); // the first one is in the middle

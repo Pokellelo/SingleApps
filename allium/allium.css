@@ -294,6 +294,99 @@ body {
   display: none !important;
 }
 
+/* like the page of a calendar, under the back-home link */
+#btn-calendar {
+  position: fixed;
+  right: 10px;
+  top: 54px;
+  width: 84px;
+  padding: 0 0 5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: hidden;
+  border: none;
+  border-radius: 10px;
+  background: #fffdf6;
+  color: #26301f;
+  font: inherit;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  z-index: 4;
+}
+
+#seasonName {
+  width: 100%;
+  padding: 2px 0;
+  background: var(--season);
+  color: white;
+  font-size: 12px;
+  font-weight: bold;
+}
+
+#dayNumber {
+  font-size: 22px;
+  line-height: 1.15;
+}
+
+#btn-calendar small {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+#calendarYear {
+  position: fixed;
+  right: 10px;
+  top: 136px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-radius: 14px;
+  background: #fffdf6;
+  color: #26301f;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+  user-select: none;
+  z-index: 6;
+}
+
+#calendarYear small {
+  max-width: 266px;
+}
+
+#calendarYear div {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+#calendarYear div span {
+  width: 84px;
+  font-size: 13px;
+  font-weight: bold;
+  color: var(--season);
+}
+
+#calendarYear i {
+  width: 23px;
+  border-radius: 6px;
+  background: #ece8da;
+  font-size: 12px;
+  font-style: normal;
+  line-height: 23px;
+  text-align: center;
+}
+
+#calendarYear .past {
+  opacity: 0.45;
+}
+
+#calendarYear .today {
+  background: var(--season);
+  color: white;
+  font-weight: bold;
+}
+
 #bugPicker {
   position: fixed;
   left: 50%;

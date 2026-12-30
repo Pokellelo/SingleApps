@@ -11,7 +11,7 @@
 //   head, grille, low, tail...  shapes: {c} circle, {b} box, {p} polygon
 const CARS = {
   rx7: {
-    name: "RX-7 FD", brand: "Mazda", year: "1992", group: "jdm", color: "#f2b705",
+    mirror: "oval", name: "RX-7 FD", brand: "Mazda", year: "1992", group: "jdm", color: "#f2b705",
     L: 4.285, W: 1.76, wb: 2.425, axle: 0.94, tire: 0.316, tw: 0.225, flareR: 0.035,
     top: [[0, 0.5], [0.12, 0.575], [0.4, 0.665], [0.95, 0.77], [1.42, 0.835], [1.5, 0.865], [2.13, 1.185], [2.45, 1.228], [2.75, 1.205], [3.2, 1.085], [3.72, 0.905], [3.95, 0.875], [4.285, 0.835]],
     belt: [[0, 0.5], [0.4, 0.63], [0.94, 0.745], [1.5, 0.785], [2.4, 0.8], [3.3, 0.86], [3.9, 0.85], [4.285, 0.8]],
@@ -33,7 +33,7 @@ const CARS = {
     plateR: 0.47, plateF: 0.36, exhaust: "right", engine: "R2",
   },
   stratus: {
-    name: "Stratus", brand: "Dodge", year: "2001", group: "usa", color: "#c3c8cc", framed: true,
+    mirror: "twin", name: "Stratus", brand: "Dodge", year: "2001", group: "usa", color: "#c3c8cc", framed: true,
     L: 4.86, W: 1.79, wb: 2.743, axle: 0.97, tire: 0.318, tw: 0.205,
     top: [[0, 0.6], [0.15, 0.69], [0.5, 0.79], [1.0, 0.885], [1.28, 0.935], [1.36, 0.965], [2.08, 1.335], [2.55, 1.394], [3.1, 1.365], [3.42, 1.29], [3.98, 1.045], [4.1, 1.015], [4.6, 0.985], [4.86, 0.94]],
     belt: [[0, 0.6], [0.4, 0.74], [1.0, 0.845], [1.6, 0.89], [2.6, 0.925], [3.8, 0.965], [4.5, 0.955], [4.86, 0.93]],
@@ -52,7 +52,7 @@ const CARS = {
     plateR: 0.76, plateF: 0.36, exhaust: "right", engine: "V6",
   },
   supra: {
-    name: "Supra MKIV", brand: "Toyota", year: "1993", group: "jdm", color: "#c4161c",
+    mirror: "oval", name: "Supra MKIV", brand: "Toyota", year: "1993", group: "jdm", color: "#c4161c",
     L: 4.515, W: 1.81, wb: 2.55, axle: 0.95, tire: 0.322, tw: 0.235, twR: 0.02, flareR: 0.035, rimInches: 17,
     top: [[0, 0.54], [0.12, 0.61], [0.45, 0.7], [1.0, 0.8], [1.52, 0.875], [1.6, 0.905], [2.26, 1.225], [2.6, 1.272], [2.95, 1.245], [3.4, 1.115], [3.95, 0.94], [4.15, 0.915], [4.515, 0.9]],
     belt: [[0, 0.54], [0.4, 0.67], [0.95, 0.785], [1.6, 0.825], [2.5, 0.845], [3.4, 0.895], [4.1, 0.89], [4.515, 0.86]],
@@ -71,7 +71,7 @@ const CARS = {
     plateR: 0.52, plateF: 0.4, exhaust: "right", engine: "I6", turbo: "twin", stock: { wing: "hoop" },
   },
   sc300: {
-    name: "SC300 Z30", brand: "Lexus", year: "1992", group: "jdm", color: "#0d6e6e",
+    mirror: "oval", name: "SC300 Z30", brand: "Lexus", year: "1992", group: "jdm", color: "#0d6e6e",
     L: 4.855, W: 1.79, wb: 2.69, axle: 0.96, tire: 0.326, tw: 0.225,
     top: [[0, 0.57], [0.15, 0.645], [0.5, 0.74], [1.1, 0.84], [1.56, 0.915], [1.66, 0.95], [2.36, 1.275], [2.75, 1.333], [3.15, 1.305], [3.45, 1.235], [4.02, 1.02], [4.15, 0.99], [4.6, 0.955], [4.855, 0.9]],
     belt: [[0, 0.57], [0.4, 0.69], [0.96, 0.8], [1.7, 0.85], [2.6, 0.875], [3.6, 0.93], [4.4, 0.915], [4.855, 0.87]],
@@ -126,7 +126,7 @@ const CARS = {
     stock: { wing: "pedestal", rim: "six", engineColor: "#c4161c", rimColor: "gun" },
   },
   nsx: {
-    name: "NSX NA1", brand: "Acura", year: "1990", group: "jdm", color: "#c4161c", twoSeats: true,
+    mirror: "oval", name: "NSX NA1", brand: "Acura", year: "1990", group: "jdm", color: "#c4161c", twoSeats: true,
     L: 4.43, W: 1.81, wb: 2.53, axle: 1.0, tire: 0.306, tw: 0.205, twR: 0.02, tumble: 0.5,
     top: [[0, 0.47], [0.12, 0.53], [0.5, 0.625], [1.0, 0.74], [1.24, 0.79], [1.33, 0.82], [2.02, 1.135], [2.35, 1.17], [2.7, 1.148], [3.2, 1.03], [3.75, 0.915], [4.1, 0.905], [4.43, 0.895]],
     belt: [[0, 0.47], [0.4, 0.6], [1.0, 0.725], [1.5, 0.755], [2.4, 0.79], [3.2, 0.845], [3.9, 0.87], [4.43, 0.86]],
@@ -182,7 +182,7 @@ const CARS = {
     stock: { wing: "pedestal", rim: "split", rimColor: "gun" },
   },
   s2000: {
-    name: "S2000 AP1", brand: "Honda", year: "1999", group: "jdm", color: "#f0b90b", open: true, twoSeats: true,
+    mirror: "modern", name: "S2000 AP1", brand: "Honda", year: "1999", group: "jdm", color: "#f0b90b", open: true, twoSeats: true,
     L: 4.12, W: 1.75, wb: 2.4, axle: 0.82, tire: 0.306, tw: 0.215,
     top: [[0, 0.56], [0.12, 0.635], [0.5, 0.72], [1.1, 0.815], [1.52, 0.88], [1.6, 0.91], [2.16, 1.22], [2.45, 1.28], [2.8, 1.255], [3.1, 1.13], [3.28, 0.98], [3.4, 0.945], [3.85, 0.925], [4.12, 0.885]],
     belt: [[0, 0.56], [0.35, 0.68], [0.82, 0.78], [1.6, 0.825], [2.4, 0.845], [3.2, 0.88], [3.8, 0.88], [4.12, 0.84]],
@@ -199,7 +199,7 @@ const CARS = {
     plateR: 0.55, plateF: 0.4, exhaust: "dual", engine: "I4",
   },
   miata: {
-    name: "Miata NA", brand: "Mazda", year: "1989", group: "jdm", color: "#0b4a35", open: true, twoSeats: true, chromeHandles: true,
+    mirror: "oval", name: "Miata NA", brand: "Mazda", year: "1989", group: "jdm", color: "#0b4a35", open: true, twoSeats: true, chromeHandles: true,
     L: 3.95, W: 1.675, wb: 2.265, axle: 0.8, tire: 0.289, tw: 0.185, rimInches: 14,
     top: [[0, 0.54], [0.12, 0.61], [0.5, 0.7], [1.1, 0.795], [1.42, 0.85], [1.5, 0.88], [1.98, 1.16], [2.28, 1.222], [2.62, 1.195], [2.92, 1.08], [3.08, 0.93], [3.2, 0.885], [3.65, 0.835], [3.95, 0.77]],
     belt: [[0, 0.54], [0.35, 0.66], [0.8, 0.745], [1.5, 0.79], [2.3, 0.8], [3.05, 0.835], [3.6, 0.805], [3.95, 0.74]],
@@ -313,7 +313,7 @@ const CARS = {
     plateR: 0.66, plateF: 0.42, exhaust: "right", engine: "I4", lowTop: 0.35, bumperR: 0.52, stock: { rim: "eight", rimColor: "black" },
   },
   challenger: {
-    name: "Challenger", brand: "Dodge", year: "2015", group: "usa", color: "#ff5a1f",
+    mirror: "modern", name: "Challenger", brand: "Dodge", year: "2015", group: "usa", color: "#ff5a1f",
     L: 5.02, W: 1.923, wb: 2.946, axle: 0.94, tire: 0.365, tw: 0.245, rimInches: 20, box: true, flareF: 0.02, flareR: 0.03, tumble: 0.42,
     top: [[0, 0.8], [0.08, 0.88], [0.5, 0.95], [1.2, 1.02], [1.62, 1.055], [1.7, 1.085], [2.4, 1.4], [2.85, 1.45], [3.3, 1.425], [3.62, 1.34], [4.2, 1.13], [4.32, 1.115], [4.8, 1.1], [5.02, 1.06]],
     belt: [[0, 0.8], [0.25, 0.89], [0.94, 0.95], [1.8, 0.975], [2.7, 0.985], [3.3, 1.02], [3.9, 1.06], [4.7, 1.05], [5.02, 1.02]],
@@ -334,7 +334,7 @@ const CARS = {
     stock: { tip: "square", rim: "torque", rimColor: "gun", wing: "lip" },
   },
   charger: {
-    name: "Charger R/T", brand: "Dodge", year: "1969", group: "usa", color: "#101113", chromeHandles: true,
+    mirror: "truck", name: "Charger R/T", brand: "Dodge", year: "1969", group: "usa", color: "#101113", chromeHandles: true,
     L: 5.28, W: 1.95, wb: 2.97, axle: 0.98, tire: 0.345, tw: 0.225, rimInches: 15, tumble: 0.44, flareF: 0.02, flareR: 0.035,
     top: [[0, 0.79], [0.06, 0.86], [0.6, 0.92], [1.3, 0.975], [1.72, 1.0], [1.8, 1.03], [2.42, 1.31], [2.85, 1.355], [3.25, 1.335], [3.6, 1.24], [4.2, 1.03], [4.34, 1.005], [4.9, 0.985], [5.28, 0.96]],
     belt: [[0, 0.79], [0.25, 0.865], [0.98, 0.91], [1.8, 0.9], [2.7, 0.895], [3.4, 0.935], [4.1, 0.985], [4.9, 0.96], [5.28, 0.93]],
@@ -354,7 +354,7 @@ const CARS = {
     stock: { rim: "torque", rimColor: "silver", tire: "letters", livery: "bee", color2: "#c4161c", engineColor: "#ff5a1f", rake: 1 },
   },
   c300: {
-    name: "300C", brand: "Chrysler", year: "2005", group: "usa", color: "#2b2d31", framed: true, chromeHandles: true,
+    mirror: "modern", name: "300C", brand: "Chrysler", year: "2005", group: "usa", color: "#2b2d31", framed: true, chromeHandles: true,
     L: 5.0, W: 1.88, wb: 3.048, axle: 0.9, tire: 0.36, tw: 0.225, rimInches: 18, box: true, flareF: 0.022, flareR: 0.022, tumble: 0.34,
     top: [[0, 0.82], [0.08, 0.91], [0.45, 0.975], [1.1, 1.045], [1.42, 1.08], [1.5, 1.115], [2.16, 1.43], [2.6, 1.483], [3.3, 1.46], [3.65, 1.385], [4.2, 1.15], [4.32, 1.12], [4.8, 1.1], [5.0, 1.06]],
     belt: [[0, 0.82], [0.25, 0.92], [0.9, 1.0], [1.6, 1.03], [2.6, 1.045], [3.6, 1.065], [4.5, 1.06], [5.0, 1.02]],
@@ -373,7 +373,7 @@ const CARS = {
     plateR: 0.86, plateF: 0.47, exhaust: "dual", engine: "V8", bumperR: 0.64, bumperF: 0.62, lowTop: 0.44, stock: { rim: "multi", rimColor: "chrome" },
   },
   mustang: {
-    name: "Mustang Fastback", brand: "Ford", year: "1967", group: "usa", color: "#5a5f63", chromeHandles: true,
+    mirror: "truck", name: "Mustang Fastback", brand: "Ford", year: "1967", group: "usa", color: "#5a5f63", chromeHandles: true,
     L: 4.66, W: 1.8, wb: 2.743, axle: 0.86, tire: 0.33, tw: 0.215, rimInches: 15, tumble: 0.42, flareR: 0.03,
     top: [[0, 0.77], [0.08, 0.845], [0.5, 0.905], [1.1, 0.965], [1.56, 1.0], [1.64, 1.03], [2.22, 1.27], [2.6, 1.312], [2.95, 1.295], [3.4, 1.19], [4.1, 0.985], [4.25, 0.965], [4.66, 0.965]],
     belt: [[0, 0.77], [0.25, 0.85], [0.86, 0.91], [1.65, 0.895], [2.5, 0.885], [3.1, 0.925], [3.8, 0.95], [4.3, 0.94], [4.66, 0.935]],
@@ -394,7 +394,7 @@ const CARS = {
     stock: { rim: "torque", rimColor: "silver", livery: "racing", color2: "#0c0d0f", engineColor: "#1d4fb8", wing: "none" },
   },
   p911: {
-    name: "911 (993)", brand: "Porsche", year: "1995", group: "euro", color: "#a9b0b6",
+    mirror: "oval", name: "911 (993)", brand: "Porsche", year: "1995", group: "euro", color: "#a9b0b6",
     L: 4.26, W: 1.75, wb: 2.272, axle: 0.94, tire: 0.318, tw: 0.205, twR: 0.05, rimInches: 17, flareR: 0.06, flareF: 0.02, tumble: 0.42,
     top: [[0, 0.52], [0.12, 0.59], [0.5, 0.685], [1.0, 0.8], [1.3, 0.875], [1.38, 0.91], [1.92, 1.245], [2.25, 1.31], [2.6, 1.295], [3.1, 1.165], [3.6, 0.965], [3.9, 0.83], [4.26, 0.66]],
     belt: [[0, 0.52], [0.35, 0.71], [0.75, 0.82], [1.3, 0.855], [2.2, 0.88], [2.9, 0.885], [3.4, 0.845], [3.85, 0.76], [4.26, 0.63]],

@@ -405,12 +405,15 @@ const mats = {
   paint: paintMaterial(), hood: paintMaterial(), roof: paintMaterial(), trunk: paintMaterial(),
   // parts that are not in their place of the drawing: without stripes
   part: paintMaterial(false), wing: paintMaterial(false), kit: paintMaterial(false), mirror: paintMaterial(false),
+  handle: paintMaterial(false), roofwing: paintMaterial(false),
   carbon: paintMaterial(false), overfender: paintMaterial(false),
   seam: standard(0x0b0b0c, 0.9),
   black: standard(0x121314, 0.75),
   gloss: standard(0x050506, 0.12, 0, { envMapIntensity: 0.8 }),
   under: standard(0x141516, 0.95),
   under2: standard(0x0c0c0d, 1),
+  dark: new THREE.MeshBasicMaterial({ color: 0x050506, side: THREE.DoubleSide }),
+  mirrorGlass: standard(0xdde4e8, 0.03, 1), mirrorBlue: standard(0x5c9bcb, 0.03, 1),
   chrome: standard(0xf2f4f6, 0.08, 1),
   steel: standard(0xb9bdc1, 0.28, 1),
   alloy: standard(0x9da2a7, 0.45, 0.9),
@@ -468,7 +471,10 @@ mats.titanium.map = (() => {
   return t;
 })();
 
+// skin: "body" (like the car), "carbon", "black", "chrome", or a color of its own
 const setPaint = (m, color, finishId, skin = "body") => {
+  if (skin[0] === "#") [color, skin] = [skin, "body"];
+  if (skin === "chrome") [color, finishId, skin] = ["#eef1f3", "chrome", "body"];
   const f = FINISHES[skin === "body" ? finishId : "gloss"] ?? FINISHES.gloss;
   const u = m.userData.u;
   u.uCarbon.value = skin === "carbon" ? 1 : 0;

@@ -526,6 +526,10 @@ output {
   gap: 6px;
 }
 
+.options + .swatches {
+  margin-top: 8px;
+}
+
 .swatches button,
 .free {
   height: 34px;

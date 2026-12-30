@@ -15,10 +15,11 @@ const RIM_COLORS = {
 const STOCK = {
   color: "#c4161c", color2: "#ffffff", finish: "gloss", livery: "none", number: "86",
   hoodSkin: "body", roofSkin: "body", trunkSkin: "body", kitSkin: "body", wingSkin: "body",
+  roofWingSkin: "body", mirrorSkin: "body", handleSkin: "body",
   front: "stock", lip: "none", canards: false, tow: "none", oilcooler: false, skirts: "none", rear: "stock", diffuser: "none", fenders: "stock",
-  hood: "stock", pins: false, roof: "stock", roofAdd: "none", louvers: false, visors: false, mirrors: "stock", doorStyle: "stock",
+  hood: "stock", pins: false, roof: "stock", roofAdd: "none", louvers: false, visors: false, mirrors: "stock", mirrorTint: "clear", mirrorVisor: false, doorStyle: "stock",
   tint: 0, banner: "", bannerColor: "#111111", wakaba: false, plate: "13-954",
-  wing: "none",
+  wing: "none", roofWing: "none",
   rim: "stock", rimColor: "silver", rimSize: 0, dish: 0, offset: 0, tire: "sport", caliper: "#3a3c3f", drop: 0, camber: 0, rake: 0,
   tip: "round", exits: "stock",
   filter: "box", turbo: "none", pipes: "steel", strut: false, engineColor: "#2b2d30", nitrous: false,
@@ -34,7 +35,7 @@ const COLORS = {
 };
 
 const FINISH_NAMES = [["gloss", "Gloss", "Brillante"], ["metallic", "Metallic", "Metálico"], ["pearl", "Pearl", "Perlado"], ["candy", "Candy", "Candy"], ["chameleon", "Chameleon", "Camaleón"], ["satin", "Satin", "Satinado"], ["matte", "Matte", "Mate"], ["chrome", "Chrome", "Cromado"]];
-const SKINS = [["body", "Car color", "Color del auto"], ["carbon", "Carbon", "Carbono"], ["black", "Black", "Negro"]];
+const SKINS = [["body", "Car color", "Color del auto"], ["carbon", "Carbon", "Carbono"], ["black", "Black", "Negro"], ["chrome", "Chrome", "Cromado"]];
 
 const SECTIONS = [
   {
@@ -51,10 +52,12 @@ const SECTIONS = [
       { key: "livery", kind: "chips", name: ["Stripes and livery", "Franjas y diseños"], options: [["none", "None", "Ninguno"], ["racing", "Racing stripes", "Franjas racing"], ["offset", "Offset stripe", "Franja lateral"], ["rocker", "Lower stripe", "Franja baja"], ["hockey", "Hockey stick", "Palo de hockey"], ["bee", "Bumblebee tail", "Franja trasera"], ["twotone", "Two tone", "Dos tonos"], ["panda", "Panda", "Panda"], ["rally", "Rally", "Rally"], ["drift", "Drift team", "Equipo drift"], ["itasha", "Itasha (sakura)", "Itasha (sakura)"], ["touge", "Tofu delivery", "Reparto de tofu"], ["flames", "Flames", "Flamas"], ["checker", "Checkered", "Cuadros"]] },
       { key: "color2", kind: "color", name: ["Stripe color", "Color de las franjas"], from: "extra", when: (b) => b.livery !== "none" },
       { key: "number", kind: "text", name: ["Race number", "Número"], max: 3, when: (b) => b.livery === "rally" },
-      { key: "hoodSkin", kind: "chips", name: ["Hood material", "Material del cofre"], options: SKINS },
-      { key: "roofSkin", kind: "chips", name: ["Roof material", "Material del techo"], options: SKINS, when: (b, c) => !c.open },
-      { key: "trunkSkin", kind: "chips", name: ["Trunk material", "Material de la cajuela"], options: SKINS },
-      { key: "kitSkin", kind: "chips", name: ["Body kit material", "Material del kit"], options: SKINS },
+      { key: "hoodSkin", kind: "skin", name: ["Hood material", "Material del cofre"] },
+      { key: "roofSkin", kind: "skin", name: ["Roof material", "Material del techo"], when: (b, c) => !c.open },
+      { key: "trunkSkin", kind: "skin", name: ["Trunk material", "Material de la cajuela"] },
+      { key: "kitSkin", kind: "skin", name: ["Body kit material", "Material del kit"] },
+      { key: "mirrorSkin", kind: "skin", name: ["Mirror material", "Material de los espejos"], look: [52, 12, 3.4, 0.75], when: (b) => b.mirrors !== "none" },
+      { key: "handleSkin", kind: "skin", name: ["Door handle material", "Material de las manijas"], look: [84, 10, 4.2, 0.65] },
     ],
   },
   {
@@ -75,7 +78,9 @@ const SECTIONS = [
       { key: "roofAdd", kind: "chips", name: ["On the roof", "Sobre el techo"], look: [150, 22, 5.4], when: (b, c) => !c.open, options: [["none", "Nothing", "Nada"], ["fins", "Shark fins", "Aletas de tiburón"], ["scoop", "Roof scoop", "Toma de aire"], ["rack", "Rack and boards", "Canastilla y tablas"]] },
       { key: "louvers", kind: "switch", name: ["Rear window louvers", "Persianas traseras"], look: [160, 26, 5], when: (b, c) => !c.open },
       { key: "visors", kind: "switch", name: ["Window visors", "Botaguas"], look: [75, 9, 4.6], when: (b, c) => !c.open },
-      { key: "mirrors", kind: "chips", name: ["Mirrors", "Espejos"], look: [40, 12, 4.4], options: [["stock", "Stock", "Original"], ["sport", "GT", "GT"], ["fender", "On the fenders", "En las salpicaderas"], ["none", "None", "Ninguno"]] },
+      { key: "mirrors", kind: "pics", pic: "mirror", name: ["Mirrors", "Espejos"], look: [128, 14, 3.6, 0.75], options: [["stock", "Stock", "Original"], ["modern", "Modern", "Modernos"], ["square", "Square", "Rectangulares"], ["oval", "Oval", "Ovalados"], ["twin", "Twin arm", "De doble brazo"], ["racing", "Racing", "De carreras"], ["truck", "Chrome truck", "Cromados de brazo"], ["sport", "GT", "GT"], ["fender", "On the fenders", "En las salpicaderas"], ["none", "None", "Ninguno"]] },
+      { key: "mirrorTint", kind: "chips", name: ["Mirror glass", "Luna de los espejos"], look: [150, 12, 3.4, 0.75], when: (b) => b.mirrors !== "none", options: [["clear", "Clear", "Clara"], ["blue", "Blue", "Azul"]] },
+      { key: "mirrorVisor", kind: "switch", name: ["Mirror rain visors", "Viseras de espejo"], look: [140, 16, 3.4, 0.75], when: (b) => b.mirrors !== "none" },
       { key: "doorStyle", kind: "chips", name: ["Doors open", "Puertas"], options: [["stock", "To the side", "Normales"], ["scissor", "Up (scissor)", "De tijera"]], show: "doors" },
       { key: "oilcooler", kind: "switch", name: ["Oil cooler", "Radiador de aceite"], look: [10, 5, 3.6] },
       { key: "tow", kind: "chips", name: ["Tow strap", "Gancho de arrastre"], options: [["none", "None", "Ninguno"], ["strap", "Strap", "Correa"], ["tsuri", "Tsurikawa ring", "Aro tsurikawa"], ["both", "Both", "Los dos"]] },
@@ -85,8 +90,10 @@ const SECTIONS = [
     id: "wings", name: ["Wings", "Alerones"], look: [152, 16, 5.4],
     icon: '<path d="M2 7c6-2.500 14-2.500 20 0l-1 3C15 8 9 8 3 10zM7 9.500V18M17 9.500V18M4 18h16"/>',
     groups: [
-      { key: "wing", kind: "pics", name: ["Rear wing", "Alerón trasero"], pic: "wing", options: [["none", "None", "Ninguno"], ["lip", "Lip", "Tipo labio"], ["duck", "Ducktail", "Cola de pato"], ["whale", "Whale tail", "Cola de ballena"], ["pedestal", "Pedestal", "Pedestal"], ["hoop", "Tall hoop", "Arco alto"], ["gt", "GT wing", "Ala tipo GT"], ["swan", "Swan neck", "Cuello de cisne"], ["biplane", "Biplane", "Doble plano"], ["active", "Active", "Activo o retráctil"], ["window", "Roof spoiler", "De ventana trasera"], ["drag", "Drag", "Drag"], ["gowing", "Go-wing", "Go-wing"]] },
-      { key: "wingSkin", kind: "chips", name: ["Material", "Material"], options: SKINS },
+      { key: "wing", kind: "pics", name: ["Trunk wing", "Alerón de cajuela"], pic: "wing", options: [["none", "None", "Ninguno"], ["lip", "Lip", "Tipo labio"], ["duck", "Ducktail", "Cola de pato"], ["whale", "Whale tail", "Cola de ballena"], ["pedestal", "Pedestal", "Pedestal"], ["hoop", "Tall hoop", "Arco alto"], ["gt", "GT wing", "Ala tipo GT"], ["swan", "Swan neck", "Cuello de cisne"], ["biplane", "Biplane", "Doble plano"], ["active", "Active", "Activo o retráctil"], ["drag", "Drag", "Drag"], ["gowing", "Go-wing", "Go-wing"]] },
+      { key: "wingSkin", kind: "skin", name: ["Trunk wing material", "Material del alerón de cajuela"], when: (b) => b.wing !== "none" },
+      { key: "roofWing", kind: "chips", name: ["Roof wing", "Alerón de techo (capirote)"], look: [150, 24, 4.8, 0.9], when: (b, c) => !c.open, options: [["none", "None", "Ninguno"], ["window", "Short", "Corto"], ["visor", "Long, over the glass", "Largo, sobre el medallón"], ["raised", "Double", "Doble, elevado"]] },
+      { key: "roofWingSkin", kind: "skin", name: ["Roof wing material", "Material del alerón de techo"], when: (b, c) => !c.open && b.roofWing !== "none" },
     ],
   },
   {
@@ -171,13 +178,16 @@ const SECTIONS = [
   },
 ];
 
+// A car as it left the factory
+const stockOf = (id) => ({ ...STOCK, color: CARS[id].color, turbo: CARS[id].turbo ?? "none", handleSkin: CARS[id].chromeHandles ? "chrome" : "body", ...CARS[id].stock, car: id });
+
 // Complete builds, from the scenes of Japan and of the USA
 const STYLES = [
   ["street", "Street", "Callejero", "Lowered, bronze six spokes, lip", "Bajo, rines bronce, labio", { finish: "metallic", lip: "lip", skirts: "street", diffuser: "lip", wing: "duck", rim: "six", rimColor: "bronze", rimSize: 2, offset: 1, drop: 4, camber: 2, tip: "titanium", filter: "cone", turbo: "single", headType: "projector", tint: 1, visors: true, seats: "bucket", steering: "race" }],
   ["touge", "Touge", "Touge", "Mountain pass, light and simple", "De montaña, ligero y simple", { livery: "touge", color2: "#111111", color: "#f1f1ee", hoodSkin: "carbon", rim: "eight", rimColor: "black", rimSize: 0, dish: 2, drop: 3, camber: 1, tip: "slant", filter: "cone", fogs: true, fogColor: "#ffd34d", headTint: "yellow", seats: "bucket", steering: "wood", strut: true, charm: "daruma", wakaba: true }],
   ["drift", "Drift", "Drift", "Angle, overfenders and tow strap", "Ángulo, overfenders y correa", { livery: "drift", front: "drift", lip: "chin", skirts: "aero", rear: "sport", diffuser: "fins", fenders: "bolt", hood: "vents", pins: true, wing: "gt", wingSkin: "carbon", rim: "meister", rimColor: "gold", rimSize: 2, dish: 3, offset: 3, drop: 6, camber: 6, tire: "stretch", tip: "cannon", exits: "right", turbo: "big", filter: "cone", tow: "both", oilcooler: false, seats: "bucket", steering: "race", shifter: "tall", cage: "half", pods: true, banner: "全開 LLELO", mirrors: "sport" }],
-  ["attack", "Time attack", "Time attack", "All for the lap time", "Todo por el tiempo de vuelta", { finish: "gloss", livery: "rally", color2: "#c4161c", front: "race", lip: "splitter", canards: true, skirts: "blade", rear: "race", diffuser: "race", fenders: "wide", hood: "louvers", hoodSkin: "carbon", roofSkin: "carbon", kitSkin: "carbon", pins: true, wing: "swan", wingSkin: "carbon", rim: "twin", rimColor: "white", rimSize: 2, offset: 3, tire: "semi", drop: 5, camber: 3, tip: "titanium", exits: "center", turbo: "big", filter: "carbon", pipes: "titanium", headType: "led", seats: "halo", steering: "race", cage: "full", mirrors: "sport", tow: "strap", strut: true }],
-  ["vip", "VIP (bippu)", "VIP (bippu)", "Black, slammed, a lot of chrome", "Negro, al piso y con cromo", { color: "#0c0d0f", finish: "pearl", lip: "chin", skirts: "aero", diffuser: "lip", wing: "window", rim: "multi", rimColor: "chrome", rimSize: 4, offset: 3, dish: 3, drop: 9, camber: 8, tire: "stretch", tip: "oval", exits: "dual", headType: "angel", tint: 3, seatColor: "#d8cbb0", neon: "off", cabin: "#8a2bff", charm: "tree", tow: "tsuri" }],
+  ["attack", "Time attack", "Time attack", "All for the lap time", "Todo por el tiempo de vuelta", { finish: "gloss", livery: "rally", color2: "#c4161c", front: "race", lip: "splitter", canards: true, skirts: "blade", rear: "race", diffuser: "race", fenders: "wide", hood: "louvers", hoodSkin: "carbon", roofSkin: "carbon", kitSkin: "carbon", pins: true, wing: "swan", wingSkin: "carbon", mirrorSkin: "carbon", rim: "twin", rimColor: "white", rimSize: 2, offset: 3, tire: "semi", drop: 5, camber: 3, tip: "titanium", exits: "center", turbo: "big", filter: "carbon", pipes: "titanium", headType: "led", seats: "halo", steering: "race", cage: "full", mirrors: "racing", tow: "strap", strut: true }],
+  ["vip", "VIP (bippu)", "VIP (bippu)", "Black, slammed, a lot of chrome", "Negro, al piso y con cromo", { color: "#0c0d0f", finish: "pearl", lip: "chin", skirts: "aero", diffuser: "lip", wing: "lip", roofWing: "window", rim: "multi", rimColor: "chrome", rimSize: 4, offset: 3, dish: 3, drop: 9, camber: 8, tire: "stretch", tip: "oval", exits: "dual", headType: "angel", tint: 3, seatColor: "#d8cbb0", neon: "off", cabin: "#8a2bff", charm: "tree", tow: "tsuri" }],
   ["bosozoku", "Bosozoku", "Bosozoku", "Pipes to the sky", "Escapes al cielo", { finish: "candy", livery: "panda", color: "#5a2ca0", color2: "#f2b705", lip: "splitter", fenders: "bolt", wing: "whale", rim: "eight", rimColor: "gold", dish: 4, offset: 4, rimSize: -1, drop: 7, camber: 3, tire: "stretch", exits: "bamboo", mirrors: "fender", hood: "scoop", oilcooler: true, tow: "tsuri", headTint: "yellow", banner: "暴走 夜露死苦", louvers: true, steering: "wood" }],
   ["itasha", "Itasha", "Itasha", "Covered in sakura", "Cubierto de sakura", { livery: "itasha", color: "#ffd3e2", color2: "#e8488a", finish: "pearl", front: "aero", lip: "lip", skirts: "aero", diffuser: "fins", wing: "pedestal", rim: "split", rimColor: "white", rimSize: 2, offset: 1, drop: 4, camber: 3, tip: "double", neon: "on", neonColor: "#ff2f7e", cabin: "#ff2f7e", drl: "line", drlColor: "#ff9cc4", headType: "angel", seats: "bucket", seatColor: "#e8488a", banner: "桜 SAKURA", bannerColor: "#e8488a" }],
   ["muscle", "Muscle", "Muscle", "Stripes, shaker and side pipes", "Franjas, shaker y escapes laterales", { livery: "racing", color2: "#0c0d0f", hood: "shaker", pins: true, wing: "gowing", wingSkin: "black", kitSkin: "black", rim: "torque", rimColor: "gun", dish: 2, tire: "letters", rake: 2, exits: "side", tip: "blackout", turbo: "super", filter: "stacks", engineColor: "#ff5a1f", shifter: "pistol", louvers: true, lip: "chin", charm: "dice" }],

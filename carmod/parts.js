@@ -96,6 +96,85 @@ const HOODS = {
   blower: { cuts: (h) => [{ b: [mix(h.d0, h.d1, 0.34), mix(h.d0, h.d1, 0.8), -0.2, 0.2], r: 0.04, depth: 0.05 }], build: (a) => a.blower(0.57) },
 };
 
+/* ---------- Mirrors ---------- */
+
+const oval = (w, h) => Array.from({ length: 32 }, (_, i) => [Math.cos((i / 32) * Math.PI * 2) * w, Math.sin((i / 32) * Math.PI * 2) * h]);
+// The right one, seen from behind. shape: outline of the glass side by [to the
+// outside, up]. deep: how much it goes to the front. full: 2 is round, more is a box.
+// at: its middle, from the door [x, y, z]
+const MIRRORS = {
+  modern: { shape: roundLoop([[-0.1, -0.052], [0.05, -0.06], [0.118, -0.022], [0.075, 0.04], [-0.02, 0.064], [-0.092, 0.056]], 0.035), deep: 0.085, full: 2.4, at: [0, 0.085, 0.145], arm: "wedge" },
+  square: { shape: roundLoop([[-0.085, -0.05], [0.088, -0.047], [0.094, 0.042], [-0.078, 0.055]], 0.026), deep: 0.075, full: 3, at: [0, 0.076, 0.118], arm: "wedge" },
+  oval: { shape: oval(0.098, 0.056), deep: 0.088, full: 2, at: [0, 0.075, 0.125], arm: "wedge" },
+  twin: { shape: oval(0.102, 0.062), deep: 0.125, full: 2, at: [-0.01, 0.085, 0.165], arm: "twin" },
+  racing: { shape: roundLoop([[-0.122, 0.002], [-0.076, -0.045], [0.088, -0.048], [0.1, -0.036], [0.1, 0.044], [-0.076, 0.046]], 0.012), deep: 0.04, full: 5, at: [-0.01, 0.115, 0.175], arm: "rod", blue: true },
+  truck: { shape: roundLoop([[-0.076, -0.052], [0.066, -0.066], [0.084, 0.058], [-0.084, 0.066]], 0.03), deep: 0.03, full: 3.5, at: [0, 0.15, 0.14], arm: "chrome", shell: "chrome" },
+  sport: { shape: oval(0.085, 0.045), deep: 0.07, full: 2, at: [0, 0.1, 0.15], arm: "rods", blue: true },
+  fender: { shape: oval(0.062, 0.05), deep: 0.06, full: 2, at: [0, 0.135, 0], arm: "stem" },
+};
+const makeMirror = (style, put, b) => {
+  const m = MIRRORS[style];
+  let area = 0;
+  m.shape.forEach((p, i) => { const q = m.shape[(i + 1) % m.shape.length]; area += p[0] * q[1] - q[0] * p[1]; });
+  const shape = area > 0 ? [...m.shape].reverse() : m.shape;
+  const place = put3(...m.at, 0, 0.12);
+  const add = (material, geo) => put(material, geo.applyMatrix4(place));
+  const row = (x, k, less = 0) => shape.map(([z, y]) => { const l = Math.hypot(z, y); return [x, y * k * (1 - less / l), z * k * (1 - less / l)]; });
+  // the shell, from the glass to the front
+  const rows = [];
+  for (let i = 0; i <= 14; i++) {
+    const t = Math.sin((i / 14) * Math.PI / 2);
+    rows.push(row(t * m.deep, Math.max(0.001, (1 - t ** m.full) ** (1 / m.full)) * (1 + 0.03 * Math.sin(t * 3))));
+  }
+  const shell = m.shell ?? "mirror";
+  add(shell, sheet(rows, { closed: true }));
+  add(m.shell ? "chrome" : "black", sheet([row(0, 1), row(-0.003, 1, 0.004), row(0.004, 1, 0.01)], { smooth: false, closed: true }));
+  // the glass is a bit round, like the real ones
+  const glass = [0, 0.25, 0.5, 0.75, 1].map((k) => row(0.004 - 0.009 * (1 - k * k), Math.max(k, 0.001), 0.01));
+  add(m.blue || b.mirrorTint === "blue" ? "mirrorBlue" : "mirrorGlass", sheet(glass, { closed: true }));
+  if (b.mirrorVisor) {
+    // against the rain: over the upper edge, to the back
+    const high = Math.max(...shape.map((p) => p[1]));
+    const top = shape.filter((p) => p[1] > high * 0.42).sort((p, q) => p[0] - q[0]);
+    const [a, z] = [top[0][0], top[top.length - 1][0]];
+    const line = (x, down, wide) => top.map(([zz, y]) => [x * (1 - 0.65 * Math.abs(((zz - a) / (z - a)) * 2 - 1) ** 3), y + down, zz * wide]);
+    add("carbon", sheet([line(0.03, 0.005, 1), line(-0.03, 0.004, 1), line(-0.034, 0.001, 1), line(0.0, -0.002, 0.99)], { smooth: false }));
+  }
+
+  // what holds it, from the door
+  const [mx, my, mz] = m.at;
+  const inner = Math.min(...shape.map((p) => p[0]));
+  const foot = (l, h) => put("black", plate([[l * 0.75, -0.012], [-l * 0.55, -0.012], [-l * 0.45, h * 0.55], [-l * 0.1, h]], 0.012, 0.0, 0.003));
+  const limb = (y0, y1, l0, l1, h0, h1) => {
+    // from the door [y0] to under the shell [y1]
+    const list = [];
+    for (let i = 0; i <= 8; i++) {
+      const k = i / 8;
+      const [y, l, h] = [mix(y0, y1, ease(0, 1, k)), mix(l0, l1, k), mix(h0, h1, k)];
+      const z = mix(-0.03, mz + inner + 0.05, k);
+      list.push(Array.from({ length: 12 }, (_, j) => { const a = (j / 12) * Math.PI * 2; return [mx + 0.03 + Math.cos(a) * l, y + Math.sin(a) * h, z]; }));
+    }
+    return loft(list, { smooth: true });
+  };
+  if (m.arm === "wedge") put("mirror", limb(0.012, my - 0.03, 0.05, 0.03, 0.02, 0.016));
+  if (m.arm === "twin") {
+    foot(0.13, 0.12);
+    put("mirror", limb(0.018, my - 0.034, 0.05, 0.035, 0.014, 0.011));
+    put("mirror", limb(0.072, my + 0.02, 0.026, 0.03, 0.012, 0.011));
+  }
+  if (m.arm === "rod") {
+    foot(0.12, 0.1);
+    put("black", cyl(0.012, 0.022, 0.03, 20).rotateX(Math.PI / 2).translate(0, 0.03, 0.018));
+    put("black", pipe([[0, 0.03, 0.02], [0, 0.034, mz * 0.55], [0.002, my * 0.6, mz * 0.8], [mx + 0.02, my - 0.03, mz * 0.86]], 0.0065, 10, 24));
+  }
+  if (m.arm === "chrome") {
+    put("chrome", roundBox(0.1, 0.05, 0.02, 0.008).translate(0, 0.012, 0.002));
+    put("chrome", pipe([[0, 0.02, 0], [0, 0.026, mz * 0.45], [0, my * 0.42, mz * 0.68], [mx + 0.012, my - 0.03, mz * 0.72]], 0.009, 12, 24));
+  }
+  if (m.arm === "rods") for (const x of [0.025, -0.03]) put("darkSteel", bar([x, 0, -0.02], [mx + 0.015, my - 0.012, mz - 0.03], 0.006));
+  if (m.arm === "stem") put("chrome", pipe([[-0.03, -0.01, 0], [-0.024, my * 0.4, 0], [0.004, my * 0.62, 0], [0.018, my - 0.03, 0]], 0.0065, 10, 16));
+};
+
 /* ---------- Everything that is added to the car ---------- */
 
 const buildParts = (skin, c, b, info, bins) => {
@@ -243,46 +322,21 @@ const buildParts = (skin, c, b, info, bins) => {
 
   // mirrors
   const d0 = info.doors[0];
-  const xm = d0.xf - (c.mirrorX ?? 0.12);
-  const ym = skin.beltAt(xm);
-  const zm = skin.halfAt(xm);
-  const cup = (sx, sy, sz) => {
-    const g = new THREE.SphereGeometry(1, 28, 18);
-    const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) if (p.getX(i) < -0.25) p.setX(i, -0.25);
-    g.scale(sx, sy, sz);
-    g.computeVertexNormals();
-    return g;
-  };
-  const face = (sy, sz) => new THREE.CircleGeometry(1, 28).rotateY(-Math.PI / 2).scale(1, sy, sz);
-  const mirrorAt = {
-    stock: () => {
-      pair(d0.id, "mirror", cup(0.085, 0.056, 0.098), put3(xm, ym + 0.075, zm + 0.105, 0, 0.12));
-      pair(d0.id, "chrome", face(0.046, 0.084), put3(xm - 0.0235, ym + 0.075, zm + 0.103, 0, 0.12));
-      pair(d0.id, "mirror", roundBox(0.055, 0.03, 0.11, 0.012), put3(xm + 0.005, ym + 0.028, zm + 0.01, -0.35));
-    },
-    sport: () => {
-      pair(d0.id, "mirror", cup(0.07, 0.045, 0.085), put3(xm, ym + 0.1, zm + 0.14, 0, 0.15));
-      pair(d0.id, "blue", face(0.036, 0.072), put3(xm - 0.0195, ym + 0.1, zm + 0.139, 0, 0.15));
-      pair(d0.id, "darkSteel", bar([xm + 0.02, ym, zm - 0.02], [xm, ym + 0.08, zm + 0.1], 0.006));
-      pair(d0.id, "darkSteel", bar([xm - 0.03, ym, zm - 0.02], [xm, ym + 0.08, zm + 0.1], 0.006));
-    },
-    fender: () => {
-      // on the fenders, like the old Japanese cars
-      const x = skin.xF + 0.12;
-      const z = skin.halfAt(x) - 0.04;
-      const y = skin.heightAt(x, z);
-      bins.both("body", "mirror", cup(0.06, 0.05, 0.062), put3(x, y + 0.17, z, 0, 0.1));
-      bins.both("body", "chrome", face(0.04, 0.052), put3(x - 0.017, y + 0.17, z, 0, 0.1));
-      bins.both("body", "darkSteel", bar([x + 0.02, y - 0.01, z], [x, y + 0.14, z], 0.007));
-    },
-  };
-  mirrorAt[b.mirrors]?.();
+  const style = b.mirrors === "stock" ? c.mirror ?? "square" : b.mirrors;
+  if (style !== "none") {
+    // the round ones are on the fenders, like the old Japanese cars
+    const onFender = style === "fender";
+    const x = onFender ? skin.xF + 0.12 : d0.xf - (c.mirrorX ?? 0.12);
+    const z = skin.halfAt(x) - (onFender ? 0.04 : 0);
+    const at = put3(x, onFender ? skin.heightAt(x, z) : skin.beltAt(x), z);
+    const put = (material, geo) => (onFender ? bins.both("body", material, geo, at) : pair(d0.id, material, geo, at));
+    makeMirror(style, put, b);
+  }
 
   // door handles
   for (const d of info.doors) {
     const { at, n } = d.handle;
-    pair(d.id, c.chromeHandles ? "chrome" : "paint", roundBox(0.12, 0.026, 0.016, 0.008), put3(at.x, at.y, at.z + 0.006, -Math.asin(clamp(n.y, -1, 1))));
+    pair(d.id, b.handleSkin === "body" ? "paint" : "handle", roundBox(0.12, 0.026, 0.016, 0.008), put3(at.x, at.y, at.z + 0.006, -Math.asin(clamp(n.y, -1, 1))));
     pair(d.id, "seam", roundBox(0.09, 0.034, 0.004, 0.002), put3(at.x, at.y - 0.004, at.z + 0.0005, -Math.asin(clamp(n.y, -1, 1))));
   }
 
@@ -356,6 +410,55 @@ const buildParts = (skin, c, b, info, bins) => {
         }
         if (z !== -0.02) bins.add("body", z < 0 ? "red" : "blue", loft(list));
       }
+    }
+  }
+  // The wing over the rear window (capirote). It goes from side to side and turns down
+  // with the pillars, so it follows the points of the skin itself
+  if (b.roofWing !== "none" && !c.open) {
+    const EDGE = 69; // the row where the side of the roof starts
+    const ring = (x) => {
+      const { v, rows, columns } = skin;
+      const at = (i) => v[(i * rows + rows - 1) * STRIDE];
+      let i = 0;
+      while (i < columns - 2 && at(i + 1) > x) i++;
+      const k = clamp((at(i) - x) / (at(i) - at(i + 1) || 1));
+      const half = [];
+      for (let r = EDGE; r < rows; r++) {
+        const [p, q] = [(i * rows + r) * STRIDE, ((i + 1) * rows + r) * STRIDE];
+        half.push([1, 2, 4, 5].map((o) => mix(v[p + o], v[q + o], k)));
+      }
+      return [...half, ...half.slice(0, -1).reverse().map(([y, z, ny, nz]) => [y, -z, ny, -nz])];
+    };
+    const x0 = xBackT + (isHatch ? 0.025 : 0.07);
+    const n = ring(xBackT).length;
+    // 0 in the middle of the car, 1 at its sides
+    const far = (j) => Math.abs((j / (n - 1)) * 2 - 1);
+    const piece = (long, lift, follow, up) => {
+      const [front, edge, under] = [ring(x0), ring(xBackT), ring(xBackT - 0.03)];
+      const sections = edge.map((e, j) => {
+        const q = far(j);
+        const l = long * (1 - 0.45 * q ** 5);
+        const tip = ring(xBackT - l)[j];
+        // the tip goes straight back, or down with the glass
+        const f = mix(follow, 1, q ** 5);
+        const y = mix(e[0] + lift, tip[0] + tip[2] * up, f);
+        const z = mix(e[1], tip[1] + tip[3] * up, f);
+        const on = (r, x, o) => [x, r[j][0] + r[j][2] * o, r[j][1] + r[j][3] * o];
+        return [on(front, x0, 0.002), on(edge, xBackT, 0.013), [xBackT - l, y + 0.006, z], [xBackT - l - 0.002, y - 0.004, z], on(under, xBackT - 0.03, 0.002)];
+      });
+      bins.add(isHatch ? "trunk" : "body", "roofwing", loft(sections));
+    };
+    if (b.roofWing === "visor") piece(0.27, 0, 0.85, 0.03);
+    else piece(b.roofWing === "raised" ? 0.09 : 0.16, 0.012, 0.3, 0.014);
+    if (b.roofWing === "raised") {
+      // and a second blade over it, with air between them
+      const edge = ring(xBackT - 0.02);
+      bins.add(isHatch ? "trunk" : "body", "roofwing", loft(edge.slice(3, -3).map((e, j) => {
+        const q = far(j + 3);
+        const h = 0.062 * (1 - ease(0.66, 0.97, q)) + 0.004;
+        const chord = mix(0.16, 0.12, q);
+        return FOIL.map(([u, w]) => [xBackT + 0.015 - u * chord, e[0] + e[2] * h + w * chord * 1.1 * e[2] + u * 0.022, e[1] + e[3] * h + w * chord * 1.1 * e[3]]);
+      }), { smooth: true }));
     }
   }
   if (b.louvers && !c.open) {
@@ -468,23 +571,35 @@ const buildParts = (skin, c, b, info, bins) => {
       const D = (t) => mix(h.d0 + 0.05, h.d1 - 0.03, t);
       const inner = (t) => mix(0.27, 0.225, Math.min(1, t / MOUTH)) * fit;
       const outer = (t) => Math.min(inner(t) + mix(0.05, 0.2, ease(0, 0.7, t)), hoodHalf(h, t) - 0.035);
-      const rise = (t) => up * (t < MOUTH ? ease(-0.06, MOUTH, t) ** 1.2 : 1 - ease(MOUTH + 0.06, 1, t));
+      const rise = (t) => up * (t < MOUTH ? ease(-0.02, MOUTH, t) ** 1.2 : 1 - ease(MOUTH + 0.06, 1, t));
       const at = (t, z, y) => { const x = X(D(t)); return [x, skin.heightAt(x, z) + y, z]; };
+      // it comes out of the hood little by little
+      const over = (t) => 0.0015 - 0.006 * (1 - ease(0, 0.09, t));
       const line = (n, f) => Array.from({ length: n + 1 }, (_, i) => f(i / n));
       // the slope to the sides, in one piece from the nose to the windshield
-      const slope = line(44, (t) => line(12, (k) => at(t, mix(inner(t), outer(t), k), rise(t) * (0.5 + 0.5 * Math.cos(k * Math.PI)) + 0.0015 - 0.004 * k ** 8)));
+      const slope = line(44, (t) => line(12, (k) => at(t, mix(inner(t), outer(t), k), rise(t) * (0.5 + 0.5 * Math.cos(k * Math.PI)) + over(t) - 0.004 * k ** 8)));
       bins.both("hood", "hood", sheet(slope));
       // the side of the channel
-      bins.both("hood", "hood", sheet([line(24, (k) => at(k * MOUTH, inner(k * MOUTH), rise(k * MOUTH) + 0.0015)), line(24, (k) => at(k * MOUTH, inner(k * MOUTH) - 0.006, -0.002))]));
+      bins.both("hood", "hood", sheet([line(24, (k) => at(k * MOUTH, inner(k * MOUTH), rise(k * MOUTH) + over(k * MOUTH))), line(24, (k) => at(k * MOUTH, inner(k * MOUTH) - 0.006, -0.006))]));
       // the top behind the mouth, with its lip
       const back = (k) => mix(MOUTH, 1, k);
       const across = (t, y) => line(20, (j) => at(t, mix(-inner(t), inner(t), j), y));
       bins.add("hood", "hood", sheet(line(24, (k) => across(back(k), rise(back(k)) + 0.0015))));
       const y = rise(MOUTH);
       bins.add("hood", "hood", sheet([across(MOUTH, y + 0.0015), across(MOUTH - 0.004, y - 0.004), across(MOUTH, y - 0.011)], { smooth: false }));
-      // dark inside
-      const deep = MOUTH + 0.14;
-      bins.add("hood", "black", sheet([across(MOUTH, y - 0.011), across(deep, rise(deep) - 0.011), across(deep, 0.002), across(MOUTH + 0.012, 0.002)], { smooth: false }));
+      // Dark inside: a closed box, to not see the back of the metal from any side
+      const deep = MOUTH + 0.2;
+      const tube = line(6, (k) => {
+        const t = mix(MOUTH - 0.001, deep, k);
+        const w = inner(t) - 0.0065;
+        const top = rise(t) - 0.007;
+        const row = (list) => list.map(([z, h]) => at(t, z, h));
+        return row([...line(12, (q) => [mix(-w, w, q), 0.004]), ...line(12, (q) => [mix(w + 0.005, -w - 0.005, q), top])]);
+      });
+      bins.add("hood", "dark", sheet(tube, { smooth: false, closed: true }));
+      // its end
+      const w = inner(deep) - 0.001;
+      bins.add("hood", "dark", sheet([line(12, (q) => at(deep, mix(-w, w, q), 0.004)), line(12, (q) => at(deep, mix(-w, w, q), rise(deep) - 0.004))]));
     },
     shaker: (k) => {
       const x = hd(k);
@@ -687,18 +802,6 @@ const buildParts = (skin, c, b, info, bins) => {
       for (const z of [-0.3, 0.3]) bins.add(G, "darkSteel", roundBox(0.035, 0.16, 0.02, 0.004).applyMatrix4(put3(xe + 0.08, ye - 0.07, z)));
       bins.add(W, "black", onTop(xe + 0.17, xe + 0.02, -w * 0.96, w * 0.96, 0.0025));
       info.hinges.active = { at: [xe + 0.1, ye, 0], move: [-0.02, 0.13, 0], axis: [0, 0, 1], open: -0.12, group: W };
-    },
-    window: () => {
-      const x = xBackT + 0.02;
-      const w = Math.max(0.3, skin.roofAt(x) - 0.05);
-      const list = [];
-      for (let i = 0; i <= 28; i++) {
-        const z = mix(-w, w, i / 28);
-        const e = 1 - Math.abs(z / w) ** 6 * 0.75;
-        const y = deck(x, z);
-        list.push([[x + 0.06, deck(x + 0.06, z) + 0.002, z], [x - 0.06, y + 0.016 * e, z], [x - 0.06 - 0.12 * e, y + 0.012 * e - 0.004, z], [x - 0.06 - 0.12 * e, y + 0.012 * e - 0.013, z], [x - 0.05, deck(x - 0.05, z) - 0.003, z]]);
-      }
-      bins.add(isHatch ? "trunk" : "body", "wing", loft(list));
     },
     drag: () => {
       const w = wide - 0.02;

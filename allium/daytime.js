@@ -10,6 +10,7 @@ const MORNING = 0.1; // when a new garden starts
 // directions are [x, y, z] of the garden and point to the light.
 const daytime = {
   clock: MORNING, // 0 sunrise, DAY_PART sunset, 1 sunrise again
+  sunrises: 0, // since the garden started, see calendar.js
   night: 0, // 0 day, 1 night
   glow: 0, // 1 when the sun is near the horizon
   sun: [0, 0, 1],
@@ -34,7 +35,11 @@ const MOON_NOON = [0.634, 0.543, 0.55];
 
 const updateDay = (dt) => {
   const d = daytime;
-  d.clock = (d.clock + dt / (DAY_SECONDS + NIGHT_SECONDS)) % 1;
+  d.clock += dt / (DAY_SECONDS + NIGHT_SECONDS);
+  if (d.clock >= 1) {
+    d.clock -= 1;
+    d.sunrises++;
+  }
   const isDay = d.clock < DAY_PART;
   const half = isDay ? d.clock / DAY_PART : (d.clock - DAY_PART) / (1 - DAY_PART);
   d.sun = overGarden(isDay ? half : half + 1, SUN_NOON);
@@ -62,7 +67,7 @@ const clearGlow = () => daytime.glow * (1 - rain.amount);
 const inDaylight = (color) =>
   color.map((v, i) => v * lerp(lerp(1, [1, 0.8, 0.64][i], clearGlow()), [0.16, 0.23, 0.42][i], daytime.night));
 
-/* ---------- Drawing on the 2D views ---------- */
+/* ---------- Drawing ---------- */
 
 // The colors under this get multiplied by it
 const dayTint = () => mix(mix([255, 255, 255], [255, 226, 196], clearGlow()), [104, 122, 188], daytime.night);
@@ -73,54 +78,5 @@ const drawDayTint = (height, strength = 1) => {
   ctx.globalCompositeOperation = "multiply";
   ctx.fillStyle = css(mix([255, 255, 255], dayTint(), strength));
   ctx.fillRect(0, 0, viewW, height);
-  ctx.globalCompositeOperation = "source-over";
-};
-
-// Where the sun or the moon are in the sky of the side view
-const inSky = (ground) => {
-  const isDay = daytime.clock < DAY_PART;
-  const half = isDay ? daytime.clock / DAY_PART : (daytime.clock - DAY_PART) / (1 - DAY_PART);
-  return [viewW * (0.06 + 0.88 * half), ground * (1.06 - 0.5 * Math.sin(half * Math.PI)), isDay];
-};
-
-const drawHalo = (x, y, r, color, alpha) => {
-  const halo = ctx.createRadialGradient(x, y, 0, x, y, r);
-  halo.addColorStop(0, `rgba(${color}, ${alpha})`);
-  halo.addColorStop(1, `rgba(${color}, 0)`);
-  ctx.fillStyle = halo;
-  ctx.fillRect(x - r, y - r, r * 2, r * 2);
-};
-
-// Stars, sun and moon, behind the clouds. drawDayTint() comes over them
-const drawSkyLights = (ground, time) => {
-  const { night } = daytime;
-  const clear = 1 - 0.9 * rain.amount;
-  if (night > 0.05)
-    for (let i = 0; i < 110; i++) {
-      const blink = 0.7 + 0.3 * Math.sin(time * (0.8 + rand(83, i)) + i);
-      ctx.fillStyle = `rgba(255, 255, 255, ${night * clear * blink * (0.4 + 0.6 * rand(84, i))})`;
-      const size = 1 + 1.6 * rand(85, i) ** 3;
-      ctx.fillRect(rand(81, i) * viewW, rand(82, i) * ground * 0.9, size, size);
-    }
-  const [x, y, isDay] = inSky(ground);
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(0, 0, viewW, ground);
-  ctx.clip();
-  if (isDay) {
-    drawHalo(x, y, 120, "255, 236, 170", 0.75 * clear);
-    oval(ctx, x, y, 25, 25, `rgba(255, ${lerp(244, 205, daytime.glow) | 0}, ${lerp(190, 120, daytime.glow) | 0}, ${clear})`);
-  } else {
-    oval(ctx, x, y, 21, 21, `rgba(255, 255, 250, ${clear})`);
-    for (const [dx, dy, r] of [[-7, -5, 5], [6, 3, 6], [-3, 10, 3.5], [8, -9, 3]]) oval(ctx, x + dx, y + dy, r, r, `rgba(196, 200, 210, ${0.7 * clear})`);
-  }
-  ctx.restore();
-};
-
-const drawMoonLight = (ground) => {
-  const [x, y, isDay] = inSky(ground);
-  if (isDay || daytime.night < 0.05) return;
-  ctx.globalCompositeOperation = "lighter";
-  drawHalo(x, Math.min(y, ground), 110, "120, 116, 84", daytime.night * (1 - 0.9 * rain.amount));
   ctx.globalCompositeOperation = "source-over";
 };

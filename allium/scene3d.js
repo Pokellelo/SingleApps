@@ -210,7 +210,7 @@ const PROGRAMS = gl && {
   // blades around the eye, made from the place of each one
   grass: buildProgram(`${GLSL_NOISE}${GLSL_BED}
     layout(location=0) in ivec2 aCell; // from uCell
-    uniform mat4 uView; uniform vec3 uEye, uAt; uniform vec2 uCell; uniform float uSide, uTime, uEvery, uFrom, uSteps;
+    uniform mat4 uView; uniform vec3 uEye, uAt; uniform vec4 uSeason; uniform vec2 uCell; uniform float uSide, uTime, uEvery, uFrom, uSteps;
     out vec3 vAt, vNormal, vColor; out float vThrough;
     void main() {
       ivec2 cell = aCell + ivec2(uCell);
@@ -238,6 +238,7 @@ const PROGRAMS = gl && {
       vNormal = normalize(front + vec3(across * edge * 0.9, 0.0));
       vec3 green = mix(vec3(0.2, 0.36, 0.08), vec3(0.5, 0.68, 0.2), h1);
       green = mix(green, vec3(0.7, 0.66, 0.36), step(0.93, h0) * 0.8);
+      green = mix(green, uSeason.rgb * (0.75 + 0.4 * h1), uSeason.a);
       vColor = green * (0.35 + 0.85 * t);
       vThrough = 1.0;
       gl_Position = uView * vec4(vAt, 1.0);
@@ -252,6 +253,7 @@ const PROGRAMS = gl && {
       vAt = vec3(uEye.xy + p * 45.0, 0.0);
       gl_Position = uView * vec4(vAt, 1.0);
     }`, `${GLSL_NOISE}${GLSL_BED}${GLSL_LIGHT}
+    uniform vec4 uSeason; // a color for the grass, and how much of it
     uniform vec4 uSpots[16]; // shadows: x, y, radius, strength
     in vec3 vAt; out vec4 color;
     void main() {
@@ -263,6 +265,7 @@ const PROGRAMS = gl && {
       soil *= 1.0 + fine * (0.75 * (crumbs - 0.5) + 0.5 * (grains - 0.5));
       soil *= mix(1.0, 0.62, uRain);
       vec3 lawn = mix(vec3(0.16, 0.26, 0.07), vec3(0.32, 0.46, 0.14), big);
+      lawn = mix(lawn, uSeason.rgb * (0.7 + 0.3 * big), uSeason.a);
       lawn *= mix(0.6, 1.0, smoothstep(2.0, 9.0, away));
       vec3 c = mix(soil, lawn, smoothstep(0.95, 1.07, bedAt(vAt.xy)));
       for (int i = 0; i < 16; i++) c *= 1.0 - uSpots[i].w * (1.0 - smoothstep(0.2, 1.0, distance(vAt.xy, uSpots[i].xy) / max(uSpots[i].z, 0.001)));
@@ -272,7 +275,7 @@ const PROGRAMS = gl && {
 
   // sky, sun, moon, stars and out of focus trees
   sky: buildProgram(FULL_SCREEN, `${GLSL_NOISE}
-    uniform vec3 uLook, uRight, uUp, uSunAt, uMoon, uTone, uFog; uniform float uTan, uAspect, uTime, uRain, uNight, uGlow;
+    uniform vec3 uLook, uRight, uUp, uSunAt, uMoon, uTone, uFog; uniform vec4 uSeason; uniform float uTan, uAspect, uTime, uRain, uNight, uGlow;
     in vec2 vAt; out vec4 color;
     void main() {
       vec2 q = vAt * 2.0 - 1.0;
@@ -308,6 +311,7 @@ const PROGRAMS = gl && {
       vec3 leaves = vec3(round * 13.0, ray.z * 15.0);
       float tuft = clouds(leaves);
       vec3 green = mix(vec3(0.035, 0.085, 0.03), vec3(0.3, 0.46, 0.13), smoothstep(0.28, 0.75, tuft));
+      green = mix(green, uSeason.rgb * (0.35 + 0.6 * tuft), uSeason.a * 0.85);
       // round spots of light between the leaves
       vec2 grid = vec2(atan(ray.y, ray.x) * 13.0, ray.z * 13.0);
       for (int layer = 0; layer < 2; layer++) {
@@ -1017,9 +1021,11 @@ const drawScene = (plants, me, drawBugs) => {
   rebuilds = 0;
   const under = me.under;
   const rainy = rain.amount;
+  const season = calendar.tint.map((v) => (v / 255) * 0.85); // the light makes it brighter
   const light = {
     uView: eye.matrix, uEye: eye.at, uSun: daytime.light, uDay: daytime.lightColor, uAmbient: daytime.ambient, uRain: rainy, uUnder: under ? 1 : 0, uAim: me.aim,
-    uFog: inDaylight(mix([0.5, 0.64, 0.38], [0.4, 0.47, 0.42], rainy)),
+    uFog: inDaylight(mix(mix([0.5, 0.64, 0.38], season, calendar.amount), [0.4, 0.47, 0.42], rainy)),
+    uSeason: [...season, calendar.amount],
     uLamp: [me.at[0], me.at[1], me.at[2] + 0.12],
     uBed: [bed.x, bed.y, bed.rx, bed.ry], uTime: time, uMove: [0, 0, 0], uAxes: NO_TURN, uSway: 0,
   };
