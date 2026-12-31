@@ -594,19 +594,94 @@ $("btn-lock").onclick = () => lock(!locked);
 
 // Only the car and its buttons. Also without the bars of the browser, if it lets (the
 // iPhone does not)
+let full = false;
 const fullScreen = (on) => {
-  if ($("garage").classList.contains("full") === on) return;
+  if (full === on) return;
+  full = on;
   $("garage").classList.toggle("full", on);
   $("btn-full").setAttribute("aria-pressed", on);
+  $("grip").disabled = !on;
   if (on) document.documentElement.requestFullscreen?.({ navigationUI: "hide" })?.catch(() => {});
   else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-  resize();
-  wake();
+  fit();
 };
-$("btn-full").onclick = () => fullScreen(!$("garage").classList.contains("full"));
+$("btn-full").onclick = () => fullScreen(!full);
+$("grip").onclick = () => fullScreen(false);
 // out with the gesture to go back, or with Escape
 document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) fullScreen(false); });
 addEventListener("keydown", (e) => { if (e.key === "Escape") fullScreen(false); });
+
+// On a phone standing up, the menu also slides with the finger: down to leave only the
+// car, and up to come back. Meanwhile the car takes all the screen behind the menu, and
+// what is seen of it moves with the finger: its size is the same in both
+const STANDING = matchMedia("(max-width: 960px) and (orientation: portrait), (max-width: 560px)");
+const slide = { on: false, way: 1, x: 0, y: 0, at: 0, menu: 1, last: [0, 0], speed: 0 };
+const slideTo = (at) => {
+  slide.at = clamp(at, 0, slide.menu);
+  $("garage").style.setProperty("--down", `${slide.at}px`);
+  $("garage").style.setProperty("--menu", `${slide.menu}px`);
+};
+const startSlide = () => {
+  slide.on = true;
+  $("garage").classList.remove("full");
+  $("garage").classList.add("sliding");
+  slide.menu = $("garage").clientHeight - $("sections").offsetTop;
+  slideTo(full ? slide.menu : 0);
+  fit();
+};
+const endSlide = (down) => {
+  slide.on = false;
+  $("garage").classList.add("settling");
+  slideTo(down ? slide.menu : 0);
+  setTimeout(() => {
+    $("garage").classList.remove("sliding", "settling");
+    $("garage").classList.toggle("full", full);
+    fullScreen(down);
+    fit();
+  }, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 230);
+};
+const slides = (e, able) => {
+  e.addEventListener("touchstart", (ev) => {
+    const [t] = ev.touches;
+    slide.able = !slide.on && ev.touches.length === 1 && STANDING.matches && !$("garage").classList.contains("settling") && ev.target.type !== "range" && able();
+    Object.assign(slide, { x: t.clientX, y: t.clientY, last: [t.clientY, ev.timeStamp], speed: 0, way: full ? -1 : 1 });
+  }, { passive: true });
+  e.addEventListener("touchmove", (ev) => {
+    if (!slide.able) return;
+    const [t] = ev.touches;
+    let move = t.clientY - slide.y;
+    if (!slide.on) {
+      if (Math.hypot(move, t.clientX - slide.x) < 4) return;
+      // to the side it is the scroll of the buttons, and the other way the one of the parts
+      if (Math.abs(move) < Math.abs(t.clientX - slide.x) || move * slide.way < 0 || !ev.cancelable) { slide.able = false; return; }
+      startSlide();
+      // from here on, to not start with a jump
+      slide.y = t.clientY;
+      move = 0;
+    }
+    ev.preventDefault();
+    const [y, when] = slide.last;
+    if (ev.timeStamp > when) slide.speed = mix(slide.speed, (t.clientY - y) / (ev.timeStamp - when), 0.6);
+    slide.last = [t.clientY, ev.timeStamp];
+    slideTo((full ? slide.menu : 0) + move);
+  }, { passive: false });
+  const drop = (ev) => {
+    if (!slide.on) return;
+    // the finger did not press the button where it started
+    if (ev.cancelable) ev.preventDefault();
+    // a finger that stopped before leaving has no speed
+    const speed = ev.timeStamp - slide.last[1] > 90 ? 0 : slide.speed;
+    const done = full ? 1 - slide.at / slide.menu : slide.at / slide.menu;
+    const go = ev.type === "touchend" && (speed * slide.way > 0.35 || (done > 0.25 && speed * slide.way > -0.35));
+    endSlide(go ? !full : full);
+  };
+  e.addEventListener("touchend", drop);
+  e.addEventListener("touchcancel", drop);
+};
+slides($("sections"), () => !full);
+// the list of parts, when it can not go up more
+slides($("side"), () => !full && $("side").scrollTop <= 0);
+for (const id of ["grip", "moves", "views"]) slides($(id), () => full);
 addEventListener("keydown", (e) => {
   if (!e.key.startsWith("Arrow") || document.body.className !== "tuning" || e.ctrlKey || e.metaKey || e.altKey) return;
   // the sliders and the texts use the arrows too

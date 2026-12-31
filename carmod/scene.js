@@ -968,7 +968,17 @@ const resize = () => {
   mirrorTarget.setSize(Math.round((w * ratio) / 2), Math.round((h * ratio) / 2));
   floorUniforms.uScreen.value.set(w * ratio, h * ratio);
 };
-new ResizeObserver(() => { resize(); wake(); }).observe(canvas3d.parentElement);
+// A canvas is empty after changing its size: paint it in the same moment
+let fitted = "";
+const fit = () => {
+  const { clientWidth: w, clientHeight: h } = canvas3d.parentElement;
+  if (fitted === `${w} ${h}`) return;
+  fitted = `${w} ${h}`;
+  resize();
+  if (current && !paused) paintFrame();
+  wake();
+};
+new ResizeObserver(fit).observe(canvas3d.parentElement);
 
 const paintFrame = () => {
   seen.copy(camera.position);

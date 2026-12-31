@@ -3,8 +3,8 @@
 // another basket that stays at the stream and has no limit.
 
 const BASKETS = {
-  small: { room: 12, wide: 0.27, high: 0.25, market: 0.76 }, // market: how big it is there
-  big: { room: 40, wide: 0.38, high: 0.38, market: 1 },
+  small: { room: 40, wide: 0.27, high: 0.25, market: 0.76 }, // market: how big it is there
+  big: { room: 100, wide: 0.38, high: 0.38, market: 1 },
 };
 const basketNow = () => BASKETS[owns("bigbasket") ? "big" : "small"];
 const isBasketFull = () => cleanTotal() >= basketNow().room;
