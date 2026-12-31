@@ -4,11 +4,14 @@
 const FIRST_MEALS = 3; // each one is eaten when the player wants, see needs.js
 const ITEMS = [
   { id: "hoe", shop: "tools", name: "Hoe", price: 30, words: "Clears the weeds of a new area" },
+  { id: "axe", shop: "tools", name: "Axe", price: 75, words: "Cuts the logs and stumps of a new area" },
   { id: "can", shop: "tools", name: "Big watering can", price: 70, words: "Each time you water counts double" },
   { id: "scissors", shop: "tools", name: "Sharp scissors", price: 80, words: "Cut the roots from farther away" },
   { id: "gloves", shop: "tools", name: "Rubber gloves", price: 90, words: "The peel comes off with half of the pull" },
+  { id: "bigbasket", shop: "tools", name: "Big basket", price: 110, words: `Carries ${BASKETS.big.room} bulbs, the small one only ${BASKETS.small.room}` },
   { id: "pickaxe", shop: "tools", name: "Pickaxe", price: 120, words: "Breaks the rocks of a new area" },
   { id: "umbrella", shop: "tools", name: "Red umbrella", price: 140, words: "More people stop at your place in the market" },
+  { id: "cutter", shop: "tools", name: "Root cutter", price: 160, words: "One click cuts all the roots of a bulb" },
   { id: "tub", shop: "tools", name: "Water basket", price: 180, words: "Dirty bulbs float in it and wash themselves" },
   { id: "steel", shop: "tools", name: "Steel tools", price: 220, words: "New areas need half of the work" },
   { id: "rice", shop: "food", name: "Bowl of rice", price: 4, meals: 1, words: "1 meal" },
@@ -18,12 +21,19 @@ const ITEMS = [
   { id: "rug", shop: "home", name: "Rug", price: 40, words: "The floor is cold without it" },
   { id: "table", shop: "home", name: "Table and stools", price: 60, words: "A good place to eat" },
   { id: "bed", shop: "home", name: "Bed", price: 90, words: "Rest well: all of your stamina comes back" },
-  { id: "stove", shop: "home", name: "Stove", price: 110, words: "Hot meals: each one fills you up completely" },
+  { id: "stove", shop: "home", name: "Stove", price: 110, words: "Hot meals fill you up completely, and the house is warm" },
   { id: "shelf", shop: "home", name: "Shelf", price: 75, words: "With a vase for an allium" },
-  { id: "fan", shop: "home", name: "Fan", price: 85, words: "For the hot summer days" },
+  { id: "fan", shop: "home", name: "Fan", price: 85, words: "The house is fresh in summer" },
   { id: "boiler", shop: "home", name: "Boiler", price: 200, words: "Hot showers: you get completely clean" },
   { id: "tv", shop: "home", name: "TV", price: 300, words: "The news say which bulbs they will want tomorrow" },
 ];
+const CLOTHES = [
+  { id: "jacket", price: 45, name: "Farmer's jacket", words: "For spring and autumn" },
+  { id: "raincoat", price: 65, name: "Raincoat", words: "You stay dry in the rain, but it is stuffy" },
+  { id: "summer", price: 55, name: "Summer clothes", words: "Light, with a hat for the sun" },
+  { id: "coat", price: 130, name: "Winter coat", words: "Warm, also when it is freezing" },
+].map((item) => ({ ...item, shop: "clothes" }));
+ITEMS.push(...CLOTHES);
 const HOME_ITEMS = ITEMS.filter((item) => item.shop === "home");
 
 const moneyD = document.getElementById("money");
@@ -52,18 +62,24 @@ const emptyWallet = () => {
   money = 0;
   meals = FIRST_MEALS;
   freshNeeds();
+  wearing = "old";
   goldBulbs = [];
   owned.clear();
+  chicks = [];
   market.goods.fill(null);
 };
 
-const walletData = () => ({ money, meals, needs: needsData(), gold: goldBulbs, owned: [...owned] });
+const walletData = () => ({ money, meals, needs: needsData(), wearing, chicks: chicks.length, gold: goldBulbs, owned: [...owned] });
 
 const loadWallet = (data) => {
   money = Math.max(0, Math.floor(data.money) || 0);
   meals = data.meals ?? FIRST_MEALS;
   freshNeeds(data.needs);
+  chicks = Array.from({ length: clamp(Math.floor(data.chicks) || 0, 0, MOST_CHICKS) }, newChick);
   for (const id of data.owned || []) if (ITEMS.some((item) => item.id === id)) owned.add(id);
+  // before there were clothes to buy, everybody had the jacket
+  if (!data.wearing) owned.add("jacket");
+  wearing = ownOutfits().includes(data.wearing) ? data.wearing : data.wearing ? "old" : "jacket";
   // before there was a market nobody wrote down which clean ones were golden
   const box = cleanBox();
   const sizes = data.gold || Array(finds.gold).fill("large");
@@ -93,6 +109,18 @@ const SMALL_THINGS = {
     limb(c, [[-0.5, 0], [0.35, -1.6]], 0.08, [156, 108, 60]);
     limb(c, [[0.35, -1.6], [0.72, -1.42]], 0.13, [150, 160, 168]);
   },
+  axe: (c) => {
+    limb(c, [[-0.4, 0], [0.22, -1.7]], 0.1, [156, 108, 60]);
+    c.beginPath();
+    c.moveTo(-0.02, -1.52);
+    c.quadraticCurveTo(0.4, -1.42, 0.62, -0.98);
+    c.quadraticCurveTo(0.92, -1.28, 0.9, -1.72);
+    c.quadraticCurveTo(0.5, -1.62, 0.14, -1.8);
+    c.closePath();
+    c.fillStyle = "#98a3ac";
+    c.fill();
+    limb(c, [[0.66, -1.04], [0.86, -1.32], [0.87, -1.66]], 0.06, [214, 224, 232]);
+  },
   can: (c) => {
     c.fillStyle = "#4f86a8";
     c.fillRect(-0.45, -0.85, 0.8, 0.85);
@@ -113,6 +141,25 @@ const SMALL_THINGS = {
       c.lineWidth = 0.1;
       c.stroke();
     }
+  },
+  bigbasket: (c) => {
+    c.save();
+    c.translate(0, -1.4);
+    drawBasketTall(c, 1.4, 1.36, 9);
+    c.restore();
+  },
+  cutter: (c) => {
+    for (const side of [-1, 1]) {
+      limb(c, [[side * 0.42, 0], [side * 0.34, -0.42], [0, -0.85]], 0.13, [70, 130, 78]);
+      c.beginPath();
+      c.moveTo(side * -0.02, -0.72);
+      c.quadraticCurveTo(-side * 0.46, -1.2, -side * 0.3, -1.85);
+      c.quadraticCurveTo(-side * 0.08, -1.35, side * 0.1, -0.9);
+      c.closePath();
+      c.fillStyle = side > 0 ? "#c9d4dc" : "#98a3ac";
+      c.fill();
+    }
+    blob(c, 0, -0.84, 0.09, 0.09, [70, 78, 86]);
   },
   gloves: (c) => {
     for (const [side, color] of [[1, [214, 160, 40]], [-1, [242, 196, 62]]]) {
@@ -192,6 +239,8 @@ const SMALL_THINGS = {
   },
 };
 
+for (const { id } of CLOTHES) SMALL_THINGS[id] = (c) => drawPerson(c, 0, 0, 1.9, STANDING, OUTFITS[id].look);
+
 const drawItemCard = (item) => {
   const image = document.createElement("canvas");
   image.width = 176;
@@ -223,23 +272,29 @@ const itemCards = ITEMS.map((item) => {
 const showShop = () => {
   if (!shopOpen) return;
   const { sign } = SHOP_FRONTS.find((s) => s.id === shopOpen);
-  shopNameD.textContent = { TOOLS: "Tools", FOOD: "Food", HOME: "For the house" }[sign];
+  shopNameD.textContent = { TOOLS: "Tools", FOOD: "Food", HOME: "For the house", CLOTHES: "Clothes" }[sign];
   shopMoneyD.textContent = money;
   shopItemsD.replaceChildren(...itemCards.filter(({ item }) => item.shop === shopOpen).map(({ item, card, price }) => {
     if (!card.querySelector("canvas")) card.prepend(drawItemCard(item));
-    const has = owns(item.id);
-    card.disabled = has || money < item.price;
+    const has = owns(item.id), clothes = has && item.shop === "clothes";
+    card.disabled = clothes ? wearing === item.id : has || money < item.price;
     card.classList.toggle("has", has);
-    price.innerHTML = has ? "✓ Yours" : `<i class="coin"></i> ${item.price}`;
+    price.innerHTML = clothes ? (wearing === item.id ? "✓ You wear it" : "Put it on") : has ? "✓ Yours" : `<i class="coin"></i> ${item.price}`;
     return card;
   }));
 };
 
 const buy = (item) => {
+  if (item.shop === "clothes" && owns(item.id)) {
+    wear(item.id);
+    showShop();
+    return;
+  }
   if (money < item.price || owns(item.id)) return;
   money -= item.price;
   if (item.meals) meals += item.meals;
   else owned.add(item.id);
+  if (item.shop === "clothes") wearing = item.id;
   playSound("coins");
   playSound("done");
   floatText(viewW / 2, viewH * 0.4, item.meals ? `🍚 +${item.meals}` : `${item.name} bought!`);
@@ -260,19 +315,12 @@ document.getElementById("shopClose").addEventListener("click", () => {
 
 /* ---------- The street ---------- */
 
-const carryBasket = (c) => {
-  c.save();
-  c.translate(-0.01, -0.77);
-  drawBasketTall(c, 0.32, 0.38, 0);
-  c.restore();
-};
-
 const streetBack = document.createElement("canvas");
 let streetKey = "";
 
 const streetLayout = () => {
-  const base = viewH * 0.68, w = Math.min(viewW / 3.06, viewH * 0.62), h = Math.min(viewH * 0.36, w * 1.3);
-  return { base, w, h, x0: viewW / 2 - w * 1.5 };
+  const base = viewH * 0.68, n = SHOP_FRONTS.length, w = Math.min(viewW / (n + 0.06), viewH * 0.62), h = Math.min(viewH * 0.36, w * 1.3);
+  return { base, w, h, x0: viewW / 2 - (w * n) / 2 };
 };
 const shopAt = ([x, y]) => {
   const { base, w, h, x0 } = streetLayout();
@@ -285,7 +333,7 @@ const paintStreet = (c) => {
   drawFarBack(c, base * 0.8);
   for (let i = 0; i < 12; i++) drawTreeAt(c, (i / 11) * viewW, base - h * 0.75, viewH * (0.36 + 0.12 * rand(48, i)), (i + 1) % 4);
   // the houses at both sides of the shops
-  for (const [x, wide, color, seed] of [[x0 - w * 0.95, w * 0.95, [206, 186, 160], 61], [x0 + w * 3, w * 0.95, [178, 190, 196], 62]]) {
+  for (const [x, wide, color, seed] of [[x0 - w * 0.95, w * 0.95, [206, 186, 160], 61], [x0 + w * SHOP_FRONTS.length, w * 0.95, [178, 190, 196], 62]]) {
     c.fillStyle = css(color);
     c.fillRect(x, base - h * 1.2, wide, h * 1.2);
     c.fillStyle = "#7d4a3c";
@@ -356,18 +404,12 @@ const shopsScene = {
     }
     const fx = viewW / 2 + w * 0.02, fy = Math.min(viewH - 130, base + h * 0.62);
     oval(ctx, fx, fy, h * 0.17, h * 0.035, "rgba(30, 18, 12, 0.3)");
-    ctx.save();
-    ctx.translate(0, 0);
-    drawPerson(ctx, fx, fy, h * 0.92, mixPose(STANDING, REACHING, inSteps(0.05 + 0.05 * Math.sin(time * 1.5), 25)), farmerLook(), {
-      back: true,
-      carry: carryBasket,
-    });
-    ctx.restore();
+    drawPerson(ctx, fx, fy, h * 0.92, mixPose(FROM_BEHIND, BEHIND_BREATH, inSteps(0.5 + 0.5 * Math.sin(time * 1.5), 4)), farmerLook(), { back: true, carry: carryBasket() });
     drawSeasonFall(viewH, time);
     drawDayTint(viewH, 0.75);
     if (daytime.night > 0.2) {
       ctx.globalCompositeOperation = "lighter";
-      for (let i = 0; i < 3; i++) drawHalo(x0 + (i + 0.5) * w, base - h * 0.35, w * 0.6, "255, 176, 90", 0.5 * daytime.night);
+      for (let i = 0; i < SHOP_FRONTS.length; i++) drawHalo(x0 + (i + 0.5) * w, base - h * 0.35, w * 0.6, "255, 176, 90", 0.5 * daytime.night);
       ctx.globalCompositeOperation = "source-over";
     }
     if (rain.amount > 0.02) drawRainLines(viewH, time);

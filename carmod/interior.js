@@ -157,7 +157,8 @@ const buildInterior = (skin, c, b, info, bins) => {
   const inside = skin.halfAt(xs) - 0.07;
   const zs = inside * 0.52;
   const roofY = c.open ? 1.15 : skin.heightAt(xs - 0.2, zs);
-  const seatY = Math.min(0.46, roofY - 0.8);
+  // never through the floor, in the very low cars
+  const seatY = Math.max(0.36, Math.min(0.46, roofY - 0.8));
   const rhd = c.group === "jdm" ? 1 : -1;
   const xBack = four ? xs - 0.95 : Math.max(xs - 0.62, xBackB + 0.1);
 
@@ -450,6 +451,25 @@ const buildEngine = (skin, c, b, info, bins) => {
     add("white", roundBox(0.12, 0.1, 0.09, 0.02), put3(x1 + 0.14, yb - 0.02, hoodW - 0.15));
   }
 
+  if (back) {
+    // the trunk is in the front: a tub, to not see the wheels
+    const w = Math.min(Math.min(...c.hood.wide) - 0.02, skin.halfAt(skin.xF) - c.tw - 0.13);
+    const wide = Math.min(Math.max(...c.hood.wide) + 0.03, c.popup ? c.popup.z - c.popup.w / 2 - 0.03 : 9);
+    const xa = skin.toX(c.hood.front) - 0.07;
+    const xb = info.xCowl + 0.05;
+    const low = 0.34;
+    for (const s of [-1, 1]) {
+      add("trim", loft([0, 0.25, 0.5, 0.75, 1].map((k) => {
+        const x = mix(xa, xb, k);
+        const y = topAt(x, w) - 0.05;
+        const yo = Math.min(y, topAt(x, wide) - 0.05);
+        return [[x, low, s * w], [x, y, s * w], [x, yo, s * wide], [x, yo - 0.015, s * wide], [x, y - 0.015, s * (w + 0.02)], [x, low, s * (w + 0.02)]];
+      }), { caps: false }));
+    }
+    add("trim", roundBox(xa - xb, 0.02, w * 2, 0.005), put3((xa + xb) / 2, low, 0));
+    for (const x of [xa, xb]) add("trim", roundBox(0.02, topAt(x, w) - 0.05 - low, w * 2, 0.005), put3(x, (topAt(x, w) - 0.05 + low) / 2, 0));
+  }
+
   // height of the engine: always under the hood
   const yTop = Math.min(topAt(cx - (back ? 0.36 : 0.12)), topAt(cx + 0.18)) - (back ? 0.1 : 0.075);
   const kind = c.engine ?? "I4";
@@ -487,20 +507,24 @@ const buildEngine = (skin, c, b, info, bins) => {
     add(cover, roundBox(0.34, 0.07, 0.2, 0.03, 3), put3(cx, yTop - 0.045, 0.02));
     for (const x of [-0.12, -0.04, 0.04, 0.12]) add("alloy", pipe([[cx + x, yTop - 0.05, 0.1], [cx + x, yTop - 0.04, 0.18], [cx + x, yTop - 0.12, 0.25]], 0.02, 12));
     zin = 0.25;
-  } else if (kind === "F6") {
+  } else if (kind[0] === "F") {
+    const n = +kind.slice(1) / 2;
     add("alloy", roundBox(0.5, 0.24, 0.62, 0.05), put3(cx, yTop - 0.24, 0));
     for (const s of [-1, 1]) {
       add(cover, roundBox(0.46, 0.13, 0.08, 0.02, 3), put3(cx, yTop - 0.24, s * 0.33));
-      for (let i = 0; i < 3; i++) add("alloy", pipe([[cx - 0.14 + i * 0.14, yTop - 0.16, s * 0.22], [cx - 0.14 + i * 0.14, yTop - 0.05, s * 0.2], [cx - 0.14 + i * 0.14, yTop - 0.02, s * 0.1]], 0.024, 12));
+      for (let i = 0; i < n; i++) {
+        const x = cx + mix(-0.14, 0.14, i / (n - 1));
+        add("alloy", pipe([[x, yTop - 0.16, s * 0.22], [x, yTop - 0.05, s * 0.2], [x, yTop - 0.02, s * 0.1]], 0.024, 12));
+      }
     }
     add("fanRed", cyl(0.12, 0.12, 0.05, 32), put3(cx - 0.3, yTop - 0.07, 0, 0, 0, Math.PI / 2));
     add("black", new THREE.TorusGeometry(0.13, 0.012, 10, 40), put3(cx - 0.3, yTop - 0.07, 0, 0, Math.PI / 2));
     add("black", roundBox(0.3, 0.05, 0.16, 0.02), put3(cx, yTop - 0.01, 0));
     zin = 0.05;
   } else {
-    // V6, V8
+    // V6, V8, V12
     const n = +kind.slice(1) / 2;
-    const l = n * 0.12 + 0.05;
+    const l = Math.min(n * 0.12 + 0.05, 0.66);
     block(0.24, l, 0.3);
     for (const s of [-1, 1]) {
       add("alloy", roundBox(l, 0.16, 0.13, 0.02), put3(cx, yTop - 0.13, s * 0.15, s * 0.7));
@@ -515,8 +539,8 @@ const buildEngine = (skin, c, b, info, bins) => {
     zin = 0.0;
   }
   // pulleys and belt
-  const xp = cx + (kind === "F6" ? 0.27 : kind[0] === "I" ? (+kind.slice(1) * 0.095 + 0.06) / 2 + 0.02 : 0.24);
-  if (kind !== "F6") {
+  const xp = cx + (kind[0] === "F" ? 0.27 : kind[0] === "I" ? (+kind.slice(1) * 0.095 + 0.06) / 2 + 0.02 : 0.24);
+  if (kind[0] !== "F") {
     for (const [y, z, r] of [[-0.12, 0, 0.05], [-0.28, 0, 0.07], [-0.2, 0.15, 0.04], [-0.2, -0.14, 0.045]]) add("steel", cyl(r, r, 0.028, 28), put3(xp, yTop + y, z, 0, 0, Math.PI / 2));
     add("rubber", pipe([[xp, yTop - 0.07, 0.01], [xp, yTop - 0.155, 0.17], [xp, yTop - 0.24, 0.16], [xp, yTop - 0.35, 0], [xp, yTop - 0.24, -0.17], [xp, yTop - 0.155, -0.17]], 0.008, 6, 50, true));
   }
@@ -619,7 +643,7 @@ const buildEngine = (skin, c, b, info, bins) => {
     add("tip", pipe([[xt + 0.06, y - 0.1, zt], [xt - 0.02, y - 0.16, zt * 0.95], [xt - 0.2, y - 0.22, zt]], 0.036, 16));
   }
   if (T === "twin") {
-    if (kind[0] === "V" || kind === "F6") for (const s of [-1, 1]) turbo(xt + 0.04, yt - 0.02, s * Math.abs(zt), 0.062, 0);
+    if (kind[0] === "V" || kind[0] === "F") for (const s of [-1, 1]) turbo(xt + 0.04, yt - 0.02, s * Math.abs(zt), 0.062, 0);
     else { turbo(xt + 0.13, yt, zt, 0.06, 0); turbo(xt - 0.13, yt, zt, 0.06, 0); }
   }
   if (T === "super") {

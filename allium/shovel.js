@@ -91,6 +91,10 @@ const digUp = (p) => {
     floatAt(p, "Your last bulb! Wait until it splits");
     return;
   }
+  if (isBasketFull()) {
+    floatAt(p, "🧺 Your basket is full");
+    return;
+  }
   if (!canWork(p)) return;
   tire("shovel");
   if (splits) releaseOffset(p, true);

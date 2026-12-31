@@ -6,7 +6,8 @@
 // them, and farmview.js puts it all on the screen with PixiJS. land.js has the
 // areas and the farmer, shovel.js digs up the bulbs.
 // Other places: cleaning.js at the stream.js, market.js, shops.js and house.js.
-// What the farmer needs, like food and sleep, is in needs.js.
+// What the farmer needs, like food and sleep, is in needs.js, and the temperature
+// and what to wear in clothes.js.
 // The world: weather.js, daytime.js, calendar.js, sound.js, ambience.js, and
 // the insects in bugs.js, pests.js, bugs3d.js, scene3d.js and pov.js.
 
@@ -301,7 +302,7 @@ const tapFarm = (x, y) => {
   }
   const pest = pestAt(x, y);
   if (pest) {
-    if (hitPest(pest)) {
+    if (canWork() && hitPest(pest)) {
       squashed = true;
       floatText(x, y - 16, "Squashed!");
     }
@@ -587,18 +588,20 @@ const updateHint = () => {
   setText(pestsD, alive.length ? `🐛 ${alive.length}` : "");
   let hint = "";
   if (player) hint = povHint();
+  else if (isExhausted() && view !== "house" && view !== "shops") hint = "No energy left: go home and rest";
   else if (view === "clean") hint = tableHint();
   else if (SCENES[view]) hint = SCENES[view].hint();
   else if (plantingOn) hint = cleanTotal() ? "Tap the soil to plant your smallest clean bulb" : "You need clean bulbs to plant";
   else if (view === "aerial" && isFarmSeen()) hint = "Tap an area, the house or the market sign";
   else if (!isOpen(spot.plot)) hint = plotHint(spot.plot);
   else if (view === "aerial" && !plantsIn(spot.plot).length) hint = "Use the 🌱 button to plant clean bulbs here";
-  else if (shovelOn) hint = bulbTotal() ? "Bulbs are fattest after flowering" : "Tap a plant to dig up its bulb";
+  else if (shovelOn) hint = basketHint();
   else if (alive.length && !squashed) hint = "Tap a pest a few times before it kills the plant";
   else if (needHint()) hint = needHint();
   else if (!watered) hint = "Tap a plant to water it and it grows faster";
   else if (!turned && view === "aerial") hint = "Drag to turn around the garden";
   else if (dirtyBulbs.length && dirtyBulbs.length === bulbTotal()) hint = "Tap the dirty bulbs counter to clean them";
+  else if (isBasketFull()) hint = basketHint();
   else if (cleanTotal() >= 3 && money < 5) hint = "Take your clean bulbs to the market";
   else if (view === "aerial" && !hasRoom(spot.plot)) hint = "This area is full: dig up some bulbs, or work on another one";
   else if (!bulbTotal() && plants.length > 2) hint = "Take the shovel to dig up some bulbs";
@@ -646,6 +649,7 @@ const save = () => {
     clock: round(daytime.clock),
     sunrises: daytime.sunrises,
     land: covers.map((c) => [c.id, c.left]),
+    areas: PLOTS.length,
     ...walletData(),
     selected: alive.indexOf(selected),
     plants: alive.map((p) => ({
@@ -746,8 +750,9 @@ const load = () => {
       loadWallet(data);
       if (data.land) {
         const left = new Map(data.land);
-        covers = covers.filter((c) => left.has(c.id));
-        for (const c of covers) c.left = left.get(c.id);
+        const known = data.areas || OLD_AREAS; // the ones added later are still covered
+        covers = covers.filter((c) => c.plot >= known || left.has(c.id));
+        for (const c of covers) c.left = left.get(c.id) || c.left;
       } else {
         updateCalendar(); // the size of the bulbs depends on the season
         moveToFarm();
@@ -800,7 +805,10 @@ const frame = (now) => {
   spreadPlants(dt);
   layoutRow(plants, dt);
   updateBed(plants, Math.min(1, dt * 1.6));
-  if (!sleeping) updatePests(dt);
+  if (!sleeping) {
+    updatePests(dt);
+    updateChicks(dt);
+  }
   updatePlayer(dt);
   updateDrops(dt);
   updateDigs(dt);

@@ -26,31 +26,64 @@ let section = "styles";
 let history = [];
 
 
+/* ---------- Search ---------- */
+
+// Without accents, capitals or signs: "RX-7" is "rx 7"
+const plain = (text) => text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/(\d)\.(\d)/g, "$1$2").replace(/[^a-z0-9]+/g, " ").trim();
+const wordsOf = (text) => plain(text).split(" ").filter(Boolean);
+
+// Each word has to be the start of a word of the text
+const hasWords = (words, text) => {
+  const list = ` ${plain(text)}`;
+  return words.every((w) => list.includes(" " + w));
+};
+
 /* ---------- 1. The poster of cars ---------- */
 
 const GROUPS = [["all", "All", "Todos"], ["jdm", "JDM", "JDM"], ["usa", "Mopar and USA", "Mopar y USA"], ["euro", "Europe", "Europa"]];
+const GROUP_WORDS = { jdm: "jdm japan japanese japon japones", usa: "usa american americano muscle", euro: "europe european europa europeo" };
 let group = "all";
+let posters = [];
+
+// Hides the cars of the other groups, and the ones without the words of the search
+const filterCars = () => {
+  const words = wordsOf($("find-car").value);
+  let found = posters.filter((p) => hasWords(words, p.text));
+  // nothing: also in the middle of the words
+  if (!found.length) found = posters.filter((p) => words.every((w) => p.text.includes(w)));
+  // a car of another group: better to show it than an empty page
+  if (words.length && found.length && !found.some((p) => group === "all" || p.group === group)) group = "all";
+  const seen = new Set(found.filter((p) => group === "all" || p.group === group));
+  for (const p of posters) p.e.hidden = !seen.has(p);
+  [...$("groups").children].forEach((e, i) => {
+    e.classList.toggle("active", GROUPS[i][0] === group);
+    e.setAttribute("aria-pressed", GROUPS[i][0] === group);
+  });
+  $("no-cars").hidden = seen.size > 0;
+  $("no-cars").textContent = say([`No car with “${$("find-car").value.trim()}”. Try the brand, the model or the year.`, `No hay autos con “${$("find-car").value.trim()}”. Prueba con la marca, el modelo o el año.`]);
+};
 
 const drawPicker = () => {
-  $("groups").replaceChildren(...GROUPS.map(([id, ...name]) => {
-    const e = make("button", { textContent: say(name), onclick: () => { group = id; drawPicker(); } });
-    e.classList.toggle("active", id === group);
-    return e;
-  }));
+  $("groups").replaceChildren(...GROUPS.map(([id, ...name]) => make("button", { textContent: say(name), onclick: () => { group = id; filterCars(); } })));
   // by group, brand and year
   const rank = ([, c]) => GROUPS.findIndex((g) => g[0] === c.group);
-  const list = Object.entries(CARS).filter(([, c]) => group === "all" || c.group === group)
-    .sort((a, b) => rank(a) - rank(b) || a[1].brand.localeCompare(b[1].brand) || a[1].year - b[1].year);
-  $("cars").replaceChildren(...list.map(([id, c]) => {
+  const list = Object.entries(CARS).sort((a, b) => rank(a) - rank(b) || a[1].brand.localeCompare(b[1].brand) || a[1].year - b[1].year);
+  posters = list.map(([id, c]) => {
     const e = make("button", { className: "car", onclick: () => openCar(id) });
     const img = make("img", { alt: "", width: 480, height: 176 });
     // a car added by hand, without its picture yet
     img.src = PICTURES[id] ??= pictureOfCar(id);
     e.append(img, make("b", { textContent: `${c.brand} ${c.name}` }), make("small", { textContent: c.year }));
     if (saved.builds[id]) e.append(make("i", { textContent: say(["Your build", "Tu versión"]) }));
-    return e;
-  }));
+    // also without the signs and the spaces, for "rx7" or "evo5"
+    const text = [c.brand, c.name, c.year, c.also ?? "", GROUP_WORDS[c.group]].join(" ");
+    return { e, group: c.group, text: `${plain(text)} ${text.split(" ").map((w) => plain(w).replaceAll(" ", "")).join(" ")} ${plain(text).replaceAll(" ", "")}` };
+  });
+  $("cars").replaceChildren(...posters.map((p) => p.e));
+  filterCars();
 };
+$("find-car").oninput = filterCars;
+$("find-car").onkeydown = (e) => { if (e.key === "Enter") e.target.blur(); };
 
 /* ---------- 2. The garage ---------- */
 
@@ -62,6 +95,7 @@ const openCar = (id) => {
   if (build.wing === "window") Object.assign(build, { wing: "none", roofWing: "window" });
   history = [];
   section = "styles";
+  $("find-mod").value = "";
   document.body.className = "tuning";
   $("brand").textContent = `${c.brand} · ${c.year}`;
   $("model").textContent = c.name;
@@ -234,15 +268,19 @@ const drawViews = () => $("views").replaceChildren(...VIEWS.map(([name, v]) => m
 
 /* ---- sections and their options ---- */
 
-const openSection = (id) => {
-  section = id;
-  const s = SECTIONS.find((x) => x.id === id);
-  // open what is needed to see this section, and close the rest
+// Opens what is needed to see a section, and closes the rest
+const uncover = (s) => {
   const engine = CARS[carId].engineAt === "rear" ? "trunk" : "hood";
   const open = s.show === "engine" ? engine : s.show;
   for (const k of ["doors", "hood", "trunk"]) wanted[k] = k === open ? 1 : 0;
   if (open === "lights") toggle("lights", true);
   look(s.look, true);
+};
+
+const openSection = (id) => {
+  section = id;
+  $("find-mod").value = "";
+  uncover(SECTIONS.find((x) => x.id === id));
   drawSections();
   drawPanel(true);
   drawMoves();
@@ -254,7 +292,7 @@ const drawSections = () => {
     const e = make("button", { onclick: () => openSection(s.id) });
     e.innerHTML = `<svg viewBox="0 0 24 24">${s.icon}</svg><span></span>`;
     e.lastChild.textContent = say(s.name);
-    e.classList.toggle("active", s.id === section);
+    e.classList.toggle("active", s.id === section && !searching());
     return e;
   }));
   // on a phone the sections slide: keep the open one in the middle
@@ -300,13 +338,18 @@ const chosenLook = (g) => {
   if (g.look) look(g.look, true);
 };
 
-const drawGroup = (g) => {
+// from: the section of a part that was found with the search
+const drawGroup = (g, from) => {
   const c = CARS[carId];
   const box = make("fieldset", { className: g.kind });
   const title = make("legend", { textContent: say(g.name) });
   box.append(title);
   const value = build[g.key];
-  const choose = (v) => { change({ [g.key]: v }); chosenLook(g); };
+  const choose = (v) => { change({ [g.key]: v }); reveal(); };
+  const reveal = () => {
+    if (from) { uncover(from); wake(); drawMoves(); }
+    chosenLook(g);
+  };
 
   if (g.kind === "chips" || g.kind === "pics") {
     const list = make("div", { className: "options" });
@@ -332,7 +375,7 @@ const drawGroup = (g) => {
     // the materials, and any color
     const own = value[0] === "#";
     const list = make("div", { className: "options" });
-    for (const [id, ...name] of [...SKINS, ["own", "Other color", "Otro color"]]) {
+    for (const [id, ...name] of g.options ?? SKIN_OPTIONS) {
       const e = make("button", { onclick: () => choose(id === "own" ? (own ? value : build.color2) : id) }, make("span", { textContent: say(name) }));
       e.setAttribute("aria-pressed", id === (own ? "own" : value));
       list.append(e);
@@ -351,7 +394,7 @@ const drawGroup = (g) => {
     const input = make("input", { type: "color", value });
     let first = true;
     input.oninput = () => { change({ [g.key]: input.value }, { keep: first, redraw: false }); first = false; };
-    input.onchange = () => { drawPanel(); chosenLook(g); };
+    input.onchange = () => { drawPanel(); reveal(); };
     free.append(input);
     list.append(free);
     box.append(list);
@@ -365,7 +408,7 @@ const drawGroup = (g) => {
     input.oninput = () => {
       out.textContent = text(+input.value);
       change({ [g.key]: +input.value }, { keep: first, redraw: false });
-      if (first) chosenLook(g);
+      if (first) reveal();
       first = false;
     };
     input.onchange = () => { first = true; };
@@ -380,16 +423,13 @@ const drawGroup = (g) => {
   }
   if (g.kind === "text") {
     const input = make("input", { type: "text", maxLength: g.max, value, ariaLabel: say(g.name) });
-    input.onchange = () => { change({ [g.key]: input.value.trim() }); chosenLook(g); };
+    input.onchange = () => { change({ [g.key]: input.value.trim() }); reveal(); };
     input.onkeydown = (e) => { if (e.key === "Enter") input.blur(); };
     box.append(input);
   }
   if (g.kind === "styles") {
     const list = make("div", { className: "options" });
-    const stock = make("button", { onclick: () => applyStyle({}) });
-    stock.append(make("b", { textContent: say(["Stock", "Original"]) }), make("small", { textContent: say(["As it left the factory", "Como salió de fábrica"]) }));
-    list.append(stock);
-    for (const [, en, es, textEn, textEs, values] of STYLES) {
+    for (const [, en, es, textEn, textEs, values] of g.options ?? STYLE_OPTIONS) {
       const e = make("button", { onclick: () => applyStyle(values) });
       e.append(make("b", { textContent: say([en, es]) }), make("small", { textContent: say([textEn, textEs]) }));
       list.append(e);
@@ -408,15 +448,65 @@ const applyStyle = (values) => {
   if (values.neon === "on" && place === "studio") { setPlace("night"); saved.place = "night"; save(); toggle("lights", true); }
 };
 
+/* ---- the search of parts, in all the sections ---- */
+
+const SKIN_OPTIONS = [...SKINS, ["own", "Other color", "Otro color"]];
+const STYLE_OPTIONS = [["stock", "Stock", "Original", "As it left the factory", "Como salió de fábrica", {}], ...STYLES];
+const searching = () => wordsOf($("find-mod").value).length > 0;
+
+// In English and in Spanish, in all the sections
+const findMods = () => {
+  const words = wordsOf($("find-mod").value);
+  const c = CARS[carId];
+  const found = [];
+  const later = [];
+  for (const s of SECTIONS) {
+    const groups = [];
+    for (const g of s.groups) {
+      const title = [...s.name, ...g.name, g.also ?? ""].join(" ");
+      let part = g;
+      if (!hasWords(words, title)) {
+        // only the options with those words
+        const all = g.options ?? { skin: SKIN_OPTIONS, styles: STYLE_OPTIONS }[g.kind] ?? [];
+        const options = all.filter((o) => hasWords(words, `${title} ${o.filter((x) => typeof x === "string").join(" ")}`));
+        if (!options.length) continue;
+        part = { ...g, options };
+      }
+      if (!g.when || g.when(build, c)) groups.push(part);
+      else if (!s.groups.some((x) => x !== g && x.key === g.key)) later.push([s, g]);
+    }
+    if (groups.length) found.push([s, groups]);
+  }
+  return { found, later };
+};
+
+const drawFound = () => {
+  const { found, later } = findMods();
+  const list = found.flatMap(([s, groups]) => [make("h2", { textContent: say(s.name) }), ...groups.map((g) => drawGroup(g, s))]);
+  if (!list.length) list.push(make("p", { className: "nothing", textContent: say(["No mods with that name.", "No hay piezas con ese nombre."]) }));
+  if (later.length) {
+    list.push(make("p", { className: "nothing", textContent: say(["Not with this car, or not with the parts it has now:", "No van con este auto, o no con las piezas que trae ahora:"]) }));
+    list.push(make("ul", { className: "later" }, ...later.map(([s, g]) => make("li", {}, make("button", { textContent: `${say(g.name)} (${say(s.name)})`, onclick: () => openSection(s.id) })))));
+  }
+  return list;
+};
+
+$("find-mod").oninput = () => {
+  drawSections();
+  drawPanel(true);
+};
+$("find-mod").onkeydown = (e) => { if (e.key === "Enter") e.target.blur(); };
+
 let queue = [];
 const drawPanel = (toTop) => {
   const s = SECTIONS.find((x) => x.id === section);
   const panel = $("panel");
-  const at = panel.scrollTop;
+  const at = $("side").scrollTop;
   const focus = panel.contains(document.activeElement) ? [...panel.querySelectorAll("button, input")].indexOf(document.activeElement) : -1;
   queue = [];
-  panel.replaceChildren(make("h2", { textContent: say(s.name) }), ...s.groups.filter((g) => !g.when || g.when(build, CARS[carId])).map(drawGroup));
-  panel.scrollTop = toTop ? 0 : at;
+  panel.className = searching() ? "found" : "";
+  panel.replaceChildren(...(searching() ? drawFound() : [make("h2", { textContent: say(s.name) }), ...s.groups.filter((g) => !g.when || g.when(build, CARS[carId])).map((g) => drawGroup(g))]));
+  $("side").scrollTop = toTop ? 0 : at;
   if (focus >= 0) panel.querySelectorAll("button, input")[focus]?.focus({ preventScroll: true });
   drawPictures();
 };
@@ -492,7 +582,7 @@ addEventListener("keydown", (e) => {
 addEventListener("keyup", (e) => arrows.delete(e.key));
 addEventListener("blur", () => arrows.clear());
 addEventListener("keydown", (e) => {
-  if ((e.ctrlKey || e.metaKey) && e.key === "z" && document.body.className === "tuning" && e.target.type !== "text") { e.preventDefault(); $("btn-undo").click(); }
+  if ((e.ctrlKey || e.metaKey) && e.key === "z" && document.body.className === "tuning" && !["text", "search"].includes(e.target.type)) { e.preventDefault(); $("btn-undo").click(); }
 });
 
 /* ---- language ---- */
@@ -501,6 +591,7 @@ const drawTexts = () => {
   document.documentElement.lang = saved.lang;
   for (const e of document.querySelectorAll("[data-en]")) e.textContent = e.dataset[saved.lang];
   for (const e of document.querySelectorAll("[data-tip]")) e.title = e.ariaLabel = say(e.dataset.tip.split("|"));
+  for (const e of document.querySelectorAll("[data-hint]")) e.placeholder = e.ariaLabel = say(e.dataset.hint.split("|"));
   for (const e of document.querySelectorAll(".lang")) {
     e.textContent = saved.lang === "es" ? "EN" : "ES";
     e.title = saved.lang === "es" ? "English" : "Español";

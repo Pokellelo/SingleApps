@@ -46,8 +46,9 @@ const slotAt = (i) => {
 };
 const basketAt = () => {
   const { x, wide, front, deep } = marketLayout();
-  const w = Math.min(wide * 0.3, 150);
-  return { x: Math.min(viewW - w * 0.5, x + wide * 0.5 + w * 0.62), y: front - deep * 0.95, w, h: w * 1.12 };
+  const most = Math.min(wide * 0.3, 150), w = most * basketNow().market;
+  // the bottom of the small one is in the same place
+  return { x: Math.min(viewW - most * 0.5, x + wide * 0.5 + most * 0.62), y: front - deep * 0.95 + (most - w) * 1.05, w, h: w * 1.05 };
 };
 
 /* ---------- The goods ---------- */
@@ -184,11 +185,32 @@ const placeOf = (p, up = 0) => {
   return [p.x * viewW, lerp(street + viewH * 0.02, back - 4, p.depth) - sizeAt(p.depth) * up * lerp(1, 0.7, p.bend)];
 };
 
+// How many people go to the market at each hour, 1 is a normal one
+const HOURS = [[0, 0.08], [5, 0.12], [7, 0.9], [9, 1.25], [12, 0.9], [15, 0.85], [17, 1.1], [19, 0.55], [21, 0.18], [24, 0.08]];
+const hourNow = () => (daytime.clock * 24 + SUNRISE_HOUR) % 24;
+const hourCrowd = () => {
+  const hour = hourNow(), i = HOURS.findIndex(([h]) => h > hour), [h0, n0] = HOURS[i - 1], [h1, n1] = HOURS[i];
+  return lerp(n0, n1, (hour - h0) / (h1 - h0));
+};
+// What the weather leaves of them. Under the umbrella there is some shelter
+const weatherCrowd = () => 1 - rain.amount * lerp(0.6, 0.4, calendar.snow) * (owns("umbrella") ? 0.5 : 1);
+const heatCrowd = () => 1 - 0.3 * ramp(airHeat(), 29, 34) - 0.25 * ramp(-airHeat(), 2, 12);
+const crowd = () => hourCrowd() * calendar.people * weatherCrowd() * heatCrowd();
+
+const crowdWords = () => {
+  const now = crowd();
+  if (now > 1.1) return "many people";
+  if (now > 0.7) return "";
+  const why = [[hourCrowd(), hourNow() < 7 && hourNow() > 4 ? "it is very early" : "it is late"], [weatherCrowd(), calendar.snow > 0.5 ? "it is snowing" : "it is raining"], [heatCrowd() * Math.min(1, calendar.people), airHeat() > 20 ? "it is too hot" : "it is cold"]];
+  return `${now > 0.3 ? "few people" : "almost nobody"}, ${why.sort((a, b) => a[0] - b[0])[0][1]}`;
+};
+
 const interest = () => {
+  if (isExhausted()) return 0; // nobody to sell to them
   const goods = market.goods.filter(Boolean);
   if (!goods.length) return 0;
   const kinds = new Set(goods.map((g) => g.size)).size;
-  return Math.min(0.92, 0.3 + 0.09 * kinds + 0.012 * goods.length + (owns("umbrella") ? 0.2 : 0)) * charm();
+  return Math.min(0.92, 0.3 + 0.09 * kinds + 0.012 * goods.length + (owns("umbrella") ? 0.2 : 0)) * charm() * lerp(0.7, 1.05, clamp(crowd()));
 };
 
 const updatePerson = (p, dt) => {
@@ -362,6 +384,7 @@ const drawTreeAt = (c, x, y, s, i) => {
 const SHOP_FRONTS = [
   { id: "tools", sign: "TOOLS", color: [38, 128, 160], tarp: [44, 104, 176], wall: [196, 190, 172] },
   { id: "food", sign: "FOOD", color: [196, 44, 40], tarp: [226, 110, 44], wall: [172, 204, 184] },
+  { id: "clothes", sign: "CLOTHES", color: [138, 66, 140], tarp: [186, 92, 150], wall: [210, 196, 214] },
   { id: "home", sign: "HOME", color: [52, 122, 72], tarp: [58, 128, 92], wall: [222, 206, 170] },
 ];
 
@@ -448,7 +471,7 @@ const paintMarket = (c) => {
   for (let i = 0; i < 14; i++) drawTreeAt(c, (i / 13) * viewW, street - high * 0.4, viewH * (0.24 + 0.1 * rand(38, i)), i % 4);
   const count = Math.ceil(viewW / w);
   for (let i = 0; i < count; i++) {
-    const shop = SHOP_FRONTS[(i + 1) % 3];
+    const shop = SHOP_FRONTS[(i + 1) % SHOP_FRONTS.length];
     drawShopFront(c, { ...shop, tarp: pickOf([[44, 104, 176], [226, 110, 44], [58, 128, 92], [60, 120, 190]], rand(39, i)) }, viewW / 2 - (count * w) / 2 + i * w, street, w * 0.985, high, i + 41);
   }
   drawWetGround(c, street);
@@ -594,7 +617,11 @@ const drawMarket = (time) => {
   const { x, wide, front, deep, person, unit } = marketLayout();
   drawMarketBack();
   const people = market.people.slice().sort((a, b) => a.depth - b.depth);
-  people.forEach(drawPersonAt);
+  // the chicks are in the lane, somebody can walk behind them
+  const { depth } = chickStall();
+  people.filter((p) => p.depth < depth).forEach(drawPersonAt);
+  drawChickStall(time);
+  people.filter((p) => p.depth >= depth).forEach(drawPersonAt);
 
   // the bulbs on the sheet; the ones that somebody wants move a bit
   const asked = buyerNow();
@@ -683,6 +710,7 @@ const dealBs = ["yes", "more", "no"].map((id) => {
 });
 const dealWith = (id) => {
   const p = buyerNow();
+  if (id !== "no" && !canWork()) return;
   if (!p) {
     if (id === "yes") layAll();
   } else if (id === "yes") sellTo(p);
@@ -701,6 +729,7 @@ const updateDeal = () => {
   setHidden(dealBs[0], !p && !canLay);
   setHidden(dealBs[1], !p || !!p.offer.last);
   setHidden(dealBs[2], !p);
+  updateChickButton();
 };
 
 const itemsText = (items) => {
@@ -717,7 +746,7 @@ const marketScene = {
     market.next = 0;
     market.sold = 0;
     // some are already on the way
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < Math.round(3 * Math.min(1.4, crowd())); i++) {
       comeBy();
       market.people[i].x = 0.1 + Math.random() * 0.8;
       market.people[i].decided = true;
@@ -730,7 +759,7 @@ const marketScene = {
     market.next -= dt;
     if (market.next <= 0 && market.people.length < 9) {
       comeBy();
-      market.next = (1.1 + Math.random() * 2) / ((1 - 0.6 * daytime.night) * (1 - 0.45 * rain.amount));
+      market.next = (1.1 + Math.random() * 2) / Math.max(0.07, crowd());
     }
     market.hand = Math.max(0, market.hand - dt * 2.5);
     for (const g of market.goods) if (g) g.drop = Math.max(0, g.drop - dt * 5);
@@ -741,7 +770,8 @@ const marketScene = {
     // the finger stays on the basket: one after another
     if (market.held >= 0) {
       market.held += dt;
-      if (market.held > 0.45) {
+      if (isExhausted()) market.held = -1;
+      else if (market.held > 0.45) {
         market.held -= 0.13;
         layBulb();
       }
@@ -749,8 +779,13 @@ const marketScene = {
   },
   draw: drawMarket,
   down: ([x, y]) => {
+    if (isOnStall([x, y])) {
+      buyChick();
+      return;
+    }
     const b = basketAt();
     if (Math.abs(x - b.x) < b.w * 0.6 && y > b.y - b.w * 0.25 && y < b.y + b.h * 1.05) {
+      if (!canWork()) return;
       market.held = 0;
       if (!layBulb()) floatText(b.x, b.y, inBasketLeft().length ? "The sheet is full" : "The basket is empty");
       return;
@@ -768,25 +803,27 @@ const marketScene = {
   },
   move: ([x, y]) => {
     const b = basketAt();
-    return Math.abs(x - b.x) < b.w * 0.6 && y > b.y - b.w * 0.25 && y < b.y + b.h ? "pointer" : "default";
+    return isOnStall([x, y]) || (Math.abs(x - b.x) < b.w * 0.6 && y > b.y - b.w * 0.25 && y < b.y + b.h) ? "pointer" : "default";
   },
   key: (e) => {
     if (e.key !== " " && e.key !== "Enter") return;
     e.preventDefault();
     const p = buyerNow();
+    if (!canWork()) return;
     if (p) sellTo(p);
     else layBulb();
   },
   title: () => {
     const p = buyerNow();
     if (p) return [`“I want ${itemsText(p.offer.items)}”`, `Offers ${p.offer.price}${p.offer.last ? " · last price" : ""}`];
-    return ["The market", `Today everybody wants ${sizeNamed(wantedOn(calendar.day)).name.toLowerCase()} bulbs`];
+    return ["The market", `They want ${sizeNamed(wantedOn(calendar.day)).name.toLowerCase()} bulbs${crowdWords() && " · " + crowdWords()}`];
   },
   hint: () => {
     if (buyerNow()) return "";
     const laid = market.goods.some(Boolean);
     if (!laid && !inBasketLeft().length) return cleanTotal() ? "" : "You have no clean bulbs. Dig some up and clean them";
     if (!laid) return "Place your bulbs on the sheet: tap the basket";
+    if (crowd() < 0.3) return hourNow() > 18 || hourNow() < 5 ? "Few come at night. The best hours are in the morning" : "Wait for better weather to sell more";
     return needs.clean < LOW ? "You are dirty and few people stop. Wash at home" : "Wait for somebody to stop";
   },
 };

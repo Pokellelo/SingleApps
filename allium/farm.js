@@ -332,6 +332,31 @@ const stumpSprite = (i) =>
     blob(c, -0.42, -0.5, 0.16, 0.1, [98, 128, 62], i);
   });
 
+// A tree that fell, seen from its side with the cut end in front
+const logSprite = (i) =>
+  spriteOf("log" + i, 3.4, 1.5, (c) => {
+    const bark = i ? [122, 100, 78] : [100, 70, 46];
+    limb(c, [[-0.5, -0.8], [-0.95, -1.3]], 0.17, shade(bark, 0.8)); // what is left of a branch
+    limb(c, [[-1.15, -0.5], [1.05, -0.42]], 0.8, shade(bark, 0.72));
+    limb(c, [[-1.15, -0.55], [1.05, -0.48]], 0.68, bark);
+    limb(c, [[-1.1, -0.74], [0.95, -0.68]], 0.16, shade(bark, 1.25));
+    for (let k = 0; k < 9; k++) {
+      const x = -1.35 + 2.1 * rand(i + 170, k), y = -0.8 + 0.6 * rand(i + 171, k);
+      limb(c, [[x, y], [x + 0.25 + 0.3 * rand(i + 172, k), y + 0.02]], 0.035, shade(bark, k % 2 ? 0.6 : 1.12));
+    }
+    blob(c, -0.75, -0.84, 0.36, 0.1, [98, 128, 62], i);
+    blob(c, 0.2, -0.8, 0.2, 0.07, [118, 146, 74], i + 1);
+    blob(c, 1.1, -0.45, 0.31, 0.41, shade(bark, 0.62));
+    blob(c, 1.12, -0.45, 0.26, 0.35, [206, 166, 112]);
+    c.strokeStyle = "rgba(120, 80, 44, 0.65)";
+    c.lineWidth = 0.028;
+    for (const r of [0.25, 0.15, 0.06]) {
+      c.beginPath();
+      c.ellipse(1.12, -0.45, r * 0.74, r, 0, 0, TAU);
+      c.stroke();
+    }
+  });
+
 /* ---------- The buildings ---------- */
 
 const facing = (nx, ny, nz = 0) => (nx * camera.turnSin + ny * camera.turnCos) * camera.cos + nz * camera.sin;
@@ -533,6 +558,11 @@ const nearWater = (x, y, by) => STREAM.some(([sx, sy, w], i) => {
 // { x, y, z, tall, kind, i, size }. tall: how high it is, to hide it when it is
 // between the camera and the plants
 const scenery = [];
+// The last area is at the edge of the forest: no tree with its top over it
+const hidesFelled = (x, y) => {
+  const plot = PLOTS[5];
+  return Math.abs(x - plot.x) < plot.rx + 3 && Math.abs(y - plot.y) < plot.ry + 3.5;
+};
 const plantForest = () => {
   // rows of trees around the clearing that go up the mountain
   for (let row = 0; row < 6; row++) {
@@ -542,6 +572,7 @@ const plantForest = () => {
       const x = FARM.x + Math.cos(a) * FARM.rx * out, y = FARM.y + Math.sin(a) * (FARM.ry + 3) * out;
       if (nearWater(x, y, 2.4) || (y > 10 && Math.abs(x + 7) < 3.6)) continue;
       const z = row * 1.5, high = 4.6 + 3.6 * rand(141, seed);
+      if (hidesFelled(x, y - z - high)) continue;
       scenery.push({ x, y, z, tall: high + 3, kind: "tree", i: Math.floor(rand(142, seed) * 4), size: 0.85 + 0.45 * rand(143, seed), high, trunk: row < 2 });
     }
   }
@@ -557,13 +588,13 @@ const plantForest = () => {
     }
   }
   const put = (kind, list) => list.forEach(([x, y, size = 1, tall = 2], i) => scenery.push({ x, y, z: 0, tall: tall * size, kind, i, size }));
-  put("bamboo", [[27, 8.5, 1.05, 8], [29.4, 12.4, 1.1, 8], [24.2, 13.6, 0.9, 8], [-24.5, -10, 0.95, 8], [25.8, -14.6, 1, 8]]);
-  put("banana", [[-6.6, -13.2, 1, 6], [-20.4, -11.4, 1, 6], [9.2, -16.6, 1, 6], [33.6, 6.6, 1, 6]]);
+  put("bamboo", [[22.8, 17.2, 1.05, 8], [37.4, 11.4, 1.1, 8], [24.2, 13.6, 0.9, 8], [-24.5, -10, 0.95, 8], [25.8, -14.6, 1, 8]]);
+  put("banana", [[-6.6, -13.2, 1, 6], [-20.4, -11.4, 1, 6], [9.2, -16.6, 1, 6], [37, 5, 1, 6]]);
   put("papaya", [[10.6, 1.2, 1, 6.5], [12.2, 9.6, 0.9, 6.5], [-24.8, 5, 0.95, 6.5], [24.6, -10, 0.9, 6.5], [-3.2, 19.3, 0.85, 6.5]]);
   put("boulder", [[9.6, -4.4, 1.9], [11.4, -3.2, 1.3], [-9.6, -8.4, 1.4], [-22.6, 5, 1.7], [-23.8, 6.8, 1.2], [13.4, 13.8, 1.5], [24, 1.8, 1.7], [25.6, 3.4, 1.1], [23.6, -8.6, 1.3], [9.8, 17.4, 1.5], [-20.8, 16.8, 1.3], [36, -9, 1.6], [15.4, -17.6, 1.7], [22.4, -17.2, 1.9], [8, -4.2, 0.9]]);
   // the dam and the stones in the water
   put("boulder", [[13.2, 11.6, 0.8], [14.2, 13.2, 0.75], [15.2, 14.6, 0.7], [18.4, 14.9, 0.75], [19.8, 13.6, 0.8], [20.9, 12, 0.75], [22.4, 9.4, 0.8], [14, 3.2, 0.7], [16.9, -9.6, 0.6], [20.4, -1.4, 0.65], [17.6, -14.8, 0.8], [21, -15.2, 0.7], [17, 19.6, 0.7]]);
-  put("bush", [[-5.8, -9.6], [8.4, -12.6, 1.2], [15, -10.6], [-10.4, -13.4], [-17.6, -13], [13.4, 1.6, 0.9], [23.2, 4.8, 1.2], [23.4, 11.4, 1.3], [12.4, 15.8, 1.1], [-7.8, 21, 1], [-22.4, 11, 1.2], [-10.8, 4.6, 0.7], [9.4, 3, 0.8], [36.4, 2.4, 1.2], [28.6, 4.6, 1.1], [-24.2, 0.6, 1.1], [8.8, 20, 1.1], [32, 9.6, 1.2], [15.4, -4, 0.7], [22, -7.8, 0.8]]);
+  put("bush", [[-5.8, -9.6], [8.4, -12.6, 1.2], [15, -10.6], [-10.4, -13.4], [-17.6, -13], [13.4, 1.6, 0.9], [23.2, 4.8, 1.2], [23.4, 11.4, 1.3], [12.4, 15.8, 1.1], [-7.8, 21, 1], [-22.4, 11, 1.2], [-10.8, 4.6, 0.7], [9.4, 3, 0.8], [36.4, 2.4, 1.2], [30.2, 3.1, 0.7], [-24.2, 0.6, 1.1], [8.8, 20, 1.1], [36.2, 8.4, 1.1], [15.4, -4, 0.7], [22, -7.8, 0.8]]);
   // the dry stone walls around the areas
   PLOTS.forEach((plot, n) => {
     const count = Math.round((plot.rx + plot.ry) * 3.4);

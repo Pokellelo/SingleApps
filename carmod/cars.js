@@ -256,7 +256,7 @@ const CARS = {
     grille: [{ p: [[-0.28, 0.555], [0.28, 0.555], [0.3, 0.625], [-0.3, 0.625]], r: 0.015 }],
     low: [{ b: [-0.38, 0.38, 0.18, 0.38], r: 0.03 }], fog: [[0.6, 0.32, 0.095]],
     tail: [{ p: [[0.46, 0.7], [0.94, 0.68], [1.0, 0.83], [0.5, 0.86]], r: 0.02 }],
-    plateR: 0.54, plateF: 0.46, exhaust: "right", engine: "F6", engineLow: true, turbo: "single",
+    plateR: 0.54, plateF: 0.46, exhaust: "right", engine: "F4", engineLow: true, turbo: "single",
     stock: { wing: "pedestal", hood: "scoop", fogs: true, rim: "mesh", rimColor: "gold", engineColor: "#c4161c" },
   },
   gto: {

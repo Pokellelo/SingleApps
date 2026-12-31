@@ -211,7 +211,7 @@ const HOME_THINGS = {
 };
 
 const houseLayout = () => {
-  const bottom = viewH - (viewH < 500 ? 16 : 128), top = viewH < 500 ? 8 : 128;
+  const bottom = viewH - (viewH < 500 ? 16 : 150), top = viewH < 500 ? 8 : 128;
   const unit = Math.min(viewW / 9.2, (bottom - top) / 6.2);
   const wall = bottom - unit * 2.5; // where the floor starts
   const half = Math.min(viewW / 2, unit * 5.4);
@@ -332,7 +332,11 @@ const canSleep = () => isEvening() || needs.stamina < 0.6;
 
 const updateHouseButtons = () => {
   setHidden(houseD, view !== "house");
-  if (houseD.hidden) return;
+  if (houseD.hidden) {
+    setHidden(wardrobeD, true);
+    return;
+  }
+  updateWardrobe();
   sleepB.disabled = washing !== null || (!canSleep() && !sleeping);
   setText(sleepB, sleeping ? "Wake up" : isEvening() ? "😴 Sleep" : "😴 Rest");
   eatB.disabled = sleeping || washing !== null || !meals || needs.food > 0.9;
@@ -531,9 +535,12 @@ const houseScene = {
   hint: () => {
     if (sleeping) return napping ? "Resting…" : "Sleeping…";
     if (washing) return washing.hot ? "Hot water, at last" : "It is very cold!";
+    if (isExhausted()) return "No energy left: rest before you go on";
     if (needs.stamina < 0.4 && !canSleep()) return "You are tired: rest a bit";
     if (needs.food < LOW) return meals ? "You are hungry: eat something" : "You are hungry: buy food at the shops";
     if (needs.clean < LOW) return "You are dirty: people at the market will not stop";
+    if (Math.abs(needs.heat) > 0.5) return needs.heat < 0 ? "It is cold in here. A stove would help" : "It is hot in here. A fan would help";
+    if (dressHint()) return dressHint();
     if (owns("tv")) return `📺 Tomorrow they will want ${sizeNamed(wantedOn(calendar.day + 1)).name.toLowerCase()} bulbs`;
     return HOME_ITEMS.every(({ id }) => owns(id)) ? "It feels like home" : "Sell bulbs at the market, then buy things at the shops";
   },

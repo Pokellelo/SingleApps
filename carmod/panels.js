@@ -60,6 +60,13 @@ const buildPanels = (skin, c, b, bins) => {
   body = arches.outside;
   rim("body", "paint", arches.edge, 0.022, { hole: true });
   rim("body", "black", arches.edge, 0.08, { hole: true, from: 0.022 });
+  if (c.archTrim) {
+    // a black band around the wheels
+    const band = skin.cut(body, (x, y, z, row) => (row > 1.9 || z < 0.45 ? 1 : Math.min(Math.hypot(x - skin.xF, y - floorY) - skin.archF, Math.hypot(x - skin.xR, y - floorY) - skin.archR) - c.archTrim), "band");
+    body = band.outside;
+    put("body", "black", band.inside, { depth: -0.006 });
+    rim("body", "black", band.edge, 0.002, { from: -0.006 });
+  }
 
   /* ---------- Lamps, grilles and intakes: shapes on the wall, by [s, y] ---------- */
 
@@ -242,10 +249,15 @@ const buildPanels = (skin, c, b, bins) => {
       rim(id, c.rubM ?? "paint", strip.edge, 0.002, { from: -0.008 });
       metal = strip.outside;
     }
+    const whole = metal;
+    for (const s of c.doorCuts ?? []) {
+      const f = shapeOf(s);
+      metal = recess(id, metal, (x, y, z, row) => (row > 1.8 ? 1 : f(L / 2 - x, y)), "in" + JSON.stringify(s), { depth: 0.03, material: s.m ?? "black" });
+    }
     put(id, "paint", metal);
     rim(id, "seam", edge, 0.045);
     // the panel of the door inside, up to the glass
-    const card = skin.cut(metal, (x, y) => y - skin.beltAt(x) + 0.004, "card");
+    const card = skin.cut(whole, (x, y) => y - skin.beltAt(x) + 0.004, "card");
     put(id, "trim", card.inside, { depth: 0.05, flip: true });
     const xh = lineX(door.front, 0.6);
     for (const [side, sign] of [["R", 1], ["L", -1]]) {
@@ -276,10 +288,18 @@ const buildPanels = (skin, c, b, bins) => {
   /* ---------- Trunk or hatch ---------- */
 
   const xLid = isHatch ? xBackT + 0.03 : X(lid.d);
+  // the lamps stay in the body: below them, the lid goes only up to the first one
+  const beside = (c.tail ?? []).map((t) => {
+    const p = t.c ? [[t.c[0] - t.c[2], t.c[1] + t.c[2]]] : t.b ? [[t.b[0], t.b[3]]] : t.p;
+    return [Math.min(...p.map((q) => q[0])), Math.max(...p.map((q) => q[1]))];
+  }).filter(([s, y]) => s < lid.w && y > lid.y);
+  const lampS = Math.min(...beside.map((t) => t[0])) - 0.014;
+  const lampY = Math.max(...beside.map((t) => t[1])) + 0.014;
   const lidShape = (x, y, z, row, s) => {
     if (x > 0) return 1;
+    const notch = beside.length ? Math.min(lampY - y, skin.length - s - lampS) : -1;
     let w = z - (isHatch ? Math.min(lid.w, skin.roofAt(x) - 0.028 + ease(xBackB + 0.2, xBackB - 0.05, x) * 0.5) : lid.w);
-    return softMaxAll(0.05, w, x - (xLid + (isHatch ? 0 : 0.06 * across(x, z))), lid.y - y);
+    return Math.max(notch, softMaxAll(0.05, w, x - (xLid + (isHatch ? 0 : 0.06 * across(x, z))), lid.y - y));
   };
   if (isHatch) {
     const t = takePanel(body, lidShape, "lid");

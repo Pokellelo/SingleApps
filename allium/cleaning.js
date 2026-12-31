@@ -239,14 +239,16 @@ const crosses = (a, b, c, d) => {
   const side = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
   return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
 };
-// All the roots that a move of the scissors goes through
+// All the roots that a move of the scissors goes through. The root cutter only
+// needs to be there
 const cutAlong = (from, to) => {
   let any = false;
+  const all = owns("cutter");
   table.parts.roots.forEach((root, i) => {
     if (root.done) return;
     for (let k = 1; k < root.points.length; k++) {
       const c = root.points[k - 1], d = root.points[k];
-      if (!near(to, c, d) && !crosses(from, to, c, d)) continue;
+      if (!all && !near(to, c, d) && !crosses(from, to, c, d)) continue;
       cutRoot(i);
       any = true;
       return;
@@ -300,9 +302,10 @@ const toolAt = (at) => {
   if (!table.bulb || table.enter < 1) return null;
   if (!table.bulb.washed) return "water";
   const { roots, peel } = table.parts;
-  const hasPeel = peel.some((p) => !p.done);
+  const hasPeel = peel.some((p) => !p.done), hasRoots = roots.some((r) => !r.done);
+  if (hasRoots && owns("cutter")) return "scissors"; // everywhere, the first click is for the roots
   if (isOnBulb(at) && hasPeel && at[1] < BULB_BOTTOM - 0.05) return "hand";
-  return roots.some((r) => !r.done) ? "scissors" : hasPeel ? "hand" : null;
+  return hasRoots ? "scissors" : hasPeel ? "hand" : null;
 };
 
 const tableDown = (point) => {
@@ -316,6 +319,7 @@ const tableDown = (point) => {
     takeBulb();
     return;
   }
+  if (table.bulb && !canWork()) return;
   const at = onBulb(point);
   table.tool = toolAt(at);
   if (table.tool === "scissors") {
@@ -842,6 +846,7 @@ const drawTool = () => {
     ctx.translate(x, y);
     ctx.rotate(-0.7);
     ctx.lineCap = "round";
+    if (owns("cutter")) ctx.scale(1.8, 1.8);
     for (const side of [-1, 1]) {
       ctx.save();
       ctx.translate(22, 0);
@@ -852,10 +857,11 @@ const drawTool = () => {
       ctx.lineTo(-30, side * -2);
       ctx.lineTo(6, 4);
       ctx.fill();
-      ctx.strokeStyle = "#d8432f";
+      ctx.strokeStyle = owns("cutter") ? "#46824e" : "#d8432f";
       ctx.lineWidth = 5;
       ctx.beginPath();
-      ctx.ellipse(24, side * 5, 12, 8, 0, 0, TAU);
+      if (owns("cutter")) ctx.moveTo(6, 0), ctx.lineTo(40, side * 6);
+      else ctx.ellipse(24, side * 5, 12, 8, 0, 0, TAU);
       ctx.stroke();
       ctx.restore();
     }
@@ -952,6 +958,7 @@ const tableHint = () => {
     return coarsePointer.matches ? "Hold and move the water over the dirt" : "Hold and move the water, or use arrows and Space";
   }
   const { roots, peel } = progressOf(table.parts);
+  if (roots < 1 && owns("cutter")) return byKeys ? "Press Space to cut all the roots" : "Tap once to cut all the roots";
   if (roots < 1 && peel < 1) return "Now cut the roots and pull off the peel";
   if (roots < 1) return byKeys ? "Hold Space and go over the roots" : "Swipe over the roots to cut them";
   return byKeys ? "Hold Space on the peel and move away" : "Drag the peel away from the bulb";

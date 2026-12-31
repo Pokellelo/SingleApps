@@ -1,24 +1,26 @@
 // The areas of the farm. The first one is ready to plant. The others are covered
-// with weeds, old stumps and rocks, and each of those needs its own tool. Here
-// is also the farmer, who walks to where the work is.
+// with weeds, wood (logs and old stumps) and rocks, and each of those needs its
+// own tool. Here is also the farmer, who walks to where the work is.
 
 const PLOT_ROOM = 18; // plants in each area
 const PLOT_POWER = 3.2; // 2 would be an ellipse, more is closer to a rectangle
 const FARM = { x: 6.5, y: 0, rx: 33, ry: 21 };
-// what covers each one: weeds, stumps, rocks
+// what covers each one: weeds, wood, rocks. A new area goes at the end, see OLD_AREAS
 const PLOTS = [
   { x: 0, y: 0, rx: 6.5, ry: 4.6, covered: [0, 0, 0] },
   { x: -15.6, y: -1.8, rx: 6, ry: 4.4, covered: [9, 0, 0] },
   { x: -14, y: 10.9, rx: 6.4, ry: 4.2, covered: [5, 6, 0] },
   { x: 1.6, y: 12.6, rx: 6.6, ry: 4.2, covered: [4, 3, 5] },
   { x: 30.4, y: -3, rx: 5.6, ry: 4.6, covered: [3, 3, 7] },
+  { x: 29.8, y: 8.6, rx: 5, ry: 3.8, covered: [0, 9, 0] }, // where the trees fell
 ];
+const OLD_AREAS = 5; // that a saved game had before it said how many
 const COVERS = [
   { id: "weeds", tool: "hoe", hits: 2, size: 1.5, chips: ["#6f9a45", "#4f7a35"] },
-  { id: "stump", tool: "shovel", hits: 3, size: 1.2, chips: ["#8a6240", "#5c3d26"] },
+  { id: "wood", tool: "axe", hits: 3, size: 1.2, chips: ["#8a6240", "#5c3d26"] },
   { id: "rock", tool: "pickaxe", hits: 4, size: 1.35, chips: ["#a4a29a", "#76746e"] },
 ];
-const TOOL_ICONS = { hoe: "🌿 hoe", shovel: "🪵 shovel", pickaxe: "🪨 pickaxe" };
+const TOOL_ICONS = { hoe: "🌿 hoe", axe: "🪵 axe", pickaxe: "🪨 pickaxe" };
 
 let covers = []; // { id, plot, kind, x, y, seed, left, shake }
 let chips = []; // small pieces that jump when something is hit
@@ -80,10 +82,12 @@ const addChips = ({ x, y }, colors, count) => {
   }
 };
 
+const aTool = (tool) => (tool === "axe" ? "an " : "a ") + tool;
+
 const workOn = (c) => {
   const { tool, chips: colors } = COVERS[c.kind];
   if (!owns(tool)) {
-    floatAt(c, `You need a ${tool}. See the shops`);
+    floatAt(c, `You need ${aTool(tool)}. See the shops`);
     return;
   }
   if (!canWork(c)) return;
@@ -105,7 +109,7 @@ const workOn = (c) => {
 const plotHint = (plot) => {
   const tools = [...new Set(covers.filter((c) => c.plot === plot).map((c) => COVERS[c.kind].tool))];
   const missing = tools.filter((tool) => !owns(tool));
-  if (missing.length) return `You need a ${missing.join(" and a ")} for this area. See the shops`;
+  if (missing.length) return `You need ${missing.map(aTool).join(" and ")} for this area. See the shops`;
   return "Tap what covers the soil to clear it";
 };
 
@@ -205,6 +209,18 @@ const drawToolHeld = (c, body, act) => {
     const metal = [168, 178, 186];
     if (act === "hoe") limb(c, [[0.42, 0], [0.41, 0.09]], 0.03, metal);
     if (act === "shovel") blob(c, 0.47, 0, 0.075, 0.045, metal);
+    if (act === "axe") {
+      // the blade is wider at its edge
+      c.beginPath();
+      c.moveTo(0.34, 0);
+      c.quadraticCurveTo(0.35, 0.07, 0.3, 0.13);
+      c.quadraticCurveTo(0.39, 0.17, 0.48, 0.13);
+      c.quadraticCurveTo(0.43, 0.07, 0.44, 0);
+      c.closePath();
+      c.fillStyle = css(metal);
+      c.fill();
+      limb(c, [[0.35, -0.03], [0.43, -0.03]], 0.04, shade(metal, 0.7));
+    }
     if (act === "pickaxe") limb(c, [[0.36, -0.13], [0.43, 0], [0.36, 0.13]], 0.028, metal);
   }
   c.restore();

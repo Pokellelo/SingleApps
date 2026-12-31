@@ -19,10 +19,12 @@
             <p data-en="Pick a car. It comes stock, and then you change everything." data-es="Elige un auto. Viene original, y luego le cambias todo."></p>
             <div class="row">
                 <div id="groups" class="tabs"></div>
+                <label class="find"><svg viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6" /><path d="M15 15l5 5" /></svg><input id="find-car" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search" data-hint="Find a car|Busca un auto"></label>
                 <button class="lang"></button>
             </div>
         </header>
         <div id="cars"></div>
+        <p id="no-cars" class="nothing" hidden></p>
     </main>
 
     <!-- 2. the garage -->
@@ -51,7 +53,10 @@
         </div>
 
         <nav id="sections"></nav>
-        <section id="panel" tabindex="-1"></section>
+        <div id="side">
+            <label class="find"><svg viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6" /><path d="M15 15l5 5" /></svg><input id="find-mod" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search" data-hint="Find a mod|Busca una pieza"></label>
+            <section id="panel" tabindex="-1"></section>
+        </div>
     </main>
 
     <noscript>This app needs JavaScript.</noscript>
@@ -67,6 +72,7 @@
 <script type="text/javascript" src="./panels.js"></script>
 <script type="text/javascript" src="./cars.js"></script>
 <script type="text/javascript" src="./cars-more.js"></script>
+<script type="text/javascript" src="./cars-euro.js"></script>
 <script type="text/javascript" src="./pictures.js"></script>
 <script type="text/javascript" src="./catalog.js"></script>
 <script type="text/javascript" src="./scene.js"></script>

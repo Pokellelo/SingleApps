@@ -270,7 +270,7 @@ const updateWater = (time) => {
 
 // Trees, rocks and bushes. A new season paints them again, one in each frame
 const SEASON_PICTURES = {
-  papaya: papayaSprite, stump0: () => stumpSprite(0), stump1: () => stumpSprite(1), bamboo0: () => bambooSprite(0), bamboo1: () => bambooSprite(1),
+  papaya: papayaSprite, stump0: () => stumpSprite(0), stump1: () => stumpSprite(1), log0: () => logSprite(0), log1: () => logSprite(1), bamboo0: () => bambooSprite(0), bamboo1: () => bambooSprite(1),
   ...Object.fromEntries([0, 1, 2, 3].map((i) => ["crown" + i, () => crownSprite(i)])),
   ...Object.fromEntries([0, 1, 2].flatMap((i) => [["bush" + i, () => bushSprite(i)], ["weeds" + i, () => weedSprite(i)]])),
   ...Object.fromEntries([0, 1, 2, 3, 4, 5].map((i) => ["rock" + i, () => rockSprite(i)])),
@@ -586,13 +586,34 @@ const updateFarmerNode = () => {
   const mode = size * camera.scale * dpr > 1 ? "nearest" : "linear";
   if (texture.source.scaleMode !== mode) texture.source.scaleMode = mode;
   farmerS.scale.set(size * farmer.side, size);
-  farmerS.position.set(...unitAt(farmer.x, farmer.y));
+  const [fx, fy] = unitAt(farmer.x, farmer.y);
+  farmerS.position.set(fx + (needs.heat < -0.5 && !calm.matches ? 0.025 * Math.sin(time * 42) : 0), fy); // it shivers
   setOrder(farmerS, depthOf(farmer.x, farmer.y) + 0.01);
   for (const { s, z } of farmerShades) s.position.set(farmer.x + z * daytime.shadow[0], farmer.y + z * daytime.shadow[1]);
 };
 
+const chickTextures = Object.fromEntries(Object.entries(chickPictures).map(([name, image]) => [name, textureOf(image)]));
+const chickPool = poolOf(standingL, chickTextures.stand, { anchor: { x: 0.5, y: 1 } });
+const chickShades = poolOf(shadeL, CIRCLE, { tint: DARK });
+const updateChickNodes = () => {
+  const size = CHICK_TALL / CHICK_H, mode = size * camera.scale * dpr > 1 ? "nearest" : "linear";
+  for (const { source } of Object.values(chickTextures)) if (source.scaleMode !== mode) source.scaleMode = mode;
+  for (const chick of chicks) {
+    const s = chickPool.next(), texture = chickTextures[chickFrame(chick)];
+    if (s.texture !== texture) s.texture = texture;
+    s.scale.set(size * chick.side, size);
+    s.position.set(...unitAt(chick.x, chick.y));
+    setOrder(s, depthOf(chick.x, chick.y) + 0.02);
+    const shade = chickShades.next();
+    shade.position.set(chick.x + 0.2 * daytime.shadow[0], chick.y + 0.2 * daytime.shadow[1]);
+    setSize(shade, 0.6);
+  }
+  chickPool.done();
+  chickShades.done();
+};
+
 const coverNodes = new Map(); // cover: { sprite, shade }
-const COVER_PICTURES = { weeds: (id) => "weeds" + (id % 3), stump: (id) => "stump" + (id % 2), rock: (id) => "rock" + (id % 3) * 2 };
+const COVER_PICTURES = { weeds: (id) => "weeds" + (id % 3), wood: (id) => ["log0", "stump0", "log1", "stump1"][id % 4], rock: (id) => "rock" + (id % 3) * 2 };
 const updateCovers = () => {
   const now = new Set(covers);
   for (const [c, { sprite, shade }] of coverNodes) {
@@ -923,6 +944,7 @@ const drawFarm = (plants, time) => {
   updateSmoke(time);
   updatePlants(plants, time);
   updateFarmerNode();
+  updateChickNodes();
   updateCovers();
   updateSmallThings();
   updateHoles();

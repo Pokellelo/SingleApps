@@ -131,6 +131,24 @@ body {
   color: white;
 }
 
+/* no energy left: the way home */
+#levelDisplay #views .go {
+  background-color: #f2b632;
+  animation: go-home 1s ease-in-out infinite alternate;
+}
+
+@keyframes go-home {
+  to {
+    background-color: #ffe08a;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #levelDisplay #views .go {
+    animation: none;
+  }
+}
+
 #wallet {
   display: flex;
   align-items: center;
@@ -191,6 +209,42 @@ body {
 
 #needs .low i {
   background: #c0341d;
+}
+
+#levelDisplay #needs .heat {
+  flex: none;
+  min-width: 50px;
+  justify-content: center;
+  font-weight: bold;
+  font-variant-numeric: tabular-nums;
+}
+
+#needs .heat[data-how="cold"] {
+  background: #bfe0fa;
+}
+
+#needs .heat[data-how="hot"] {
+  background: #ffc9a3;
+}
+
+/* what the farmer can wear */
+#wardrobe {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+
+#stagePanel #wardrobe button {
+  padding: 5px 10px;
+  border: 2px solid transparent;
+  background: rgba(255, 255, 255, 0.16);
+  font-size: 19px;
+  line-height: 1.2;
+}
+
+#stagePanel #wardrobe button[aria-pressed="true"] {
+  border-color: #cf9bf0;
+  background: #fff3c9;
 }
 
 #houseButtons {
@@ -385,6 +439,11 @@ body {
 #stagePanel #deal .yes {
   background: #8fdc7c;
   color: #14330f;
+}
+
+#stagePanel #deal .chick {
+  background: #ffe27a;
+  color: #4a3208;
 }
 
 #stagePanel #deal .no {

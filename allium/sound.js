@@ -101,11 +101,17 @@ const SOUNDS = {
     playNoise(700, now, 0.14, 0.6);
     playTone(95, now, 0.1, 0.4, 0.7);
   },
+  axe: (now) => {
+    playTone(210, now, 0.09, 0.5, 0.6, "triangle");
+    playNoise(1700, now, 0.04, 0.5);
+    playNoise(2600, now + 0.05, 0.06, 0.2); // the splinters
+  },
   pickaxe: (now) => {
     playTone(1900, now, 0.12, 0.16, 0.9, "triangle");
     playNoise(3000, now, 0.05, 0.5);
     playTone(110, now, 0.09, 0.4, 0.7);
   },
+  peep: (now) => [0, 0.13].forEach((wait) => playTone(2500, now + wait, 0.08, 0.12, 1.35, "triangle")),
   coins: (now) => [0, 0.07, 0.13].forEach((wait, i) => playTone(1700 + i * 420, now + wait, 0.22, 0.1, 1, "triangle")),
   // a step is done
   done: (now) => [5, 7, 9].forEach((step, i) => playNote(step, now + 0.12 + i * 0.08, 0.26)),
