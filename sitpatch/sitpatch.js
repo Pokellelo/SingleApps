@@ -1,6 +1,7 @@
 // Sitpatch — aerial sketch / map manager
 // Objects live in a logical 1000 × 1600 vertical map that is scaled to fit the screen.
 // Drag to move, click to open the menu, drag the corners to resize.
+// How each object looks from above is painted by drawings.js.
 
 // vertical map (portrait), better suited to phones
 const MAP_W = 1000;
@@ -123,13 +124,6 @@ const snap = (v) => Math.round(v / SNAP) * SNAP;
 const clamp = (v, min, max) => Math.min(Math.max(v, min), max);
 const byId = (id) => objects.find((o) => o.id === id);
 
-// dark text on light colours, white text on dark ones
-const labelColor = (hex) => {
-  const n = parseInt(hex.slice(1), 16);
-  const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
-  return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? "#1b1b1b" : "#ffffff";
-};
-
 /* ---- Save / load ---- */
 const save = () => {
   try {
@@ -163,6 +157,7 @@ const applyView = () => {
   layer.style.transform = `translate(${view.panX}px, ${view.panY}px) scale(${scale})`;
   layer.style.setProperty("--inv", 1 / scale);
   document.getElementById("zoom-level").textContent = Math.round(view.zoom * 100) + "%";
+  sharpenSoon();
 };
 
 // keep the map on screen: centred when it is smaller than the board,
@@ -198,10 +193,9 @@ const resetView = () => {
   updateFit();
 };
 
-window.addEventListener("resize", () => {
-  updateFit();
-  closeMenu();
-});
+window.addEventListener("resize", () => closeMenu());
+// also when the help text under the map takes more or less lines
+new ResizeObserver(() => updateFit()).observe(board);
 
 // wheel / trackpad zoom on desktop
 board.addEventListener("wheel", (e) => {
@@ -215,32 +209,90 @@ document.getElementById("btn-zoom-in").onclick = zoomButton(1.4);
 document.getElementById("btn-zoom-out").onclick = zoomButton(1 / 1.4);
 document.getElementById("btn-zoom-fit").onclick = resetView;
 
-/* ---- Render ---- */
+/* ---- Pictures ----
+   Every object keeps its canvas, and it is painted again only when the object
+   changed or when the zoom needs more pixels. A few in each frame. */
+const RES_STEPS = [1, 1.5, 2, 3, 4, 6]; // canvas pixels for each map unit
+const MOST_PIXELS = 2.5e6; // in one canvas, phones do not have much memory
+const PAINT_MS = 14; // in each frame
+const pictures = new Map(); // object id → { canvas, key, res }
+const toPaint = new Set(); // object ids
+
+const pictureOf = (o) => {
+  if (!pictures.has(o.id)) {
+    const canvas = document.createElement("canvas");
+    canvas.className = "picture";
+    pictures.set(o.id, { canvas, key: "", res: 0 });
+  }
+  return pictures.get(o.id);
+};
+
+const wantedRes = (o) => {
+  const need = scale * (window.devicePixelRatio || 1);
+  const [halfW, halfH] = Drawings.roomOf(o);
+  return Math.min(RES_STEPS.find((res) => res >= need) || RES_STEPS.at(-1), Math.sqrt(MOST_PIXELS / (halfW * halfH * 4)));
+};
+
+const paintSome = () => {
+  const end = performance.now() + PAINT_MS;
+  for (const id of toPaint) {
+    toPaint.delete(id);
+    const o = byId(id);
+    if (!o || !Drawings.hasDrawing(o)) continue;
+    const picture = pictureOf(o), key = Drawings.keyOf(o), res = wantedRes(o);
+    if (picture.key === key && picture.res >= res * 0.99 && picture.res <= res * 3) continue;
+    Drawings.paint(picture.canvas, o, res);
+    const [halfW, halfH] = Drawings.roomOf(o);
+    Object.assign(picture.canvas.style, { width: halfW * 2 + "px", height: halfH * 2 + "px", marginLeft: -halfW + "px", marginTop: -halfH + "px" });
+    Object.assign(picture, { key, res });
+    if (performance.now() > end) break;
+  }
+  if (toPaint.size) requestAnimationFrame(paintSome);
+};
+
+const paintSoon = (list) => {
+  if (!toPaint.size && list.length) requestAnimationFrame(paintSome);
+  list.forEach((o) => toPaint.add(o.id));
+};
+
+// after a zoom or a move of the map: more pixels for what is on the screen
+const isOnScreen = (o) => {
+  const reach = Math.hypot(o.w, o.h) / 2, x = view.panX + (o.x + o.w / 2) * scale, y = view.panY + (o.y + o.h / 2) * scale;
+  return x + reach * scale > 0 && x - reach * scale < board.clientWidth && y + reach * scale > 0 && y - reach * scale < board.clientHeight;
+};
+let sharpenTimer = 0;
+const sharpenSoon = () => {
+  clearTimeout(sharpenTimer);
+  sharpenTimer = setTimeout(() => paintSoon(objects.filter(isOnScreen)), 160);
+};
+
+// the land under the map and the forest around it, as repeated backgrounds
+const setBackground = (element, canvas, w, h) =>
+  canvas.toBlob((blob) => {
+    element.style.setProperty("--land", `url("${URL.createObjectURL(blob)}")`);
+    element.style.setProperty("--land-size", `${w}px ${h}px`);
+  });
+
+/* ---- Render ----
+   .obj is the unrotated box. Inside of it the picture and the name stay
+   upright, and .turn is what rotates: the area to click and the handles. */
 const render = () => {
   layer.innerHTML = "";
+  for (const id of pictures.keys()) if (!byId(id)) pictures.delete(id);
   objects.forEach((o) => {
     const el = document.createElement("div");
     el.className = `obj ${o.shape}` + (o.id === selectedId ? " selected" : "");
     el.dataset.id = o.id;
-    el.style.left = o.x + "px";
-    el.style.top = o.y + "px";
-    el.style.width = o.w + "px";
-    el.style.height = o.h + "px";
-    el.style.setProperty("--color", o.color);
-    el.style.setProperty("--label", labelColor(o.color));
     el.innerHTML =
-      '<div class="shape"></div>' +
+      '<div class="turn">' +
       (o.shape === "emoji" ? '<div class="glyph"></div>' : "") +
-      '<div class="label"><span></span></div>' +
       ["nw", "ne", "sw", "se"].map((c) => `<span class="handle ${c}" data-corner="${c}"></span>`).join("") +
-      '<span class="handle rot" data-rotate="1" title="Girar (Shift = libre)"></span>';
-    el.style.transform = `rotate(${o.r || 0}deg)`;
+      '<span class="handle rot" data-rotate="1" title="Girar (Shift = libre)"></span></div>' +
+      '<div class="label"><span></span></div>';
+    el.prepend(pictureOf(o).canvas);
     el.querySelector(".label span").textContent = o.name;
-    if (o.shape === "emoji") {
-      el.querySelector(".glyph").textContent = o.emoji;
-      el.style.setProperty("--esize", emojiSize(o) + "px");
-    }
     layer.appendChild(el);
+    updateElement(o);
   });
 };
 
@@ -255,8 +307,27 @@ const updateElement = (o) => {
   el.style.top = o.y + "px";
   el.style.width = o.w + "px";
   el.style.height = o.h + "px";
-  el.style.transform = `rotate(${o.r || 0}deg)`;
-  if (o.shape === "emoji") el.style.setProperty("--esize", emojiSize(o) + "px");
+  el.querySelector(".turn").style.transform = `rotate(${o.r || 0}deg)`;
+  el.classList.toggle("drawn", Drawings.hasDrawing(o));
+  if (o.shape === "emoji") {
+    el.querySelector(".glyph").textContent = o.emoji;
+    el.style.setProperty("--esize", emojiSize(o) + "px");
+  }
+  placeLabel(el, o);
+  paintSoon([o]);
+};
+
+// the name goes in the middle, or under what is small, also when the object is rotated
+const SMALL = 145;
+const COVERED = ["pond", "pool", "well", "tank"]; // the middle is what says what they are
+const placeLabel = (el, o) => {
+  const { halfW, halfH } = halfSeen(o), round = Math.min(o.w, o.h) / 2;
+  const isUnder = o.shape === "emoji" || (halfW * 2 < SMALL && COVERED.includes(Drawings.lookOf(o)));
+  const low = o.shape === "triangle" ? rotVec(0, o.h / 6, o.r || 0) : { x: 0, y: 0 };
+  el.classList.toggle("under", isUnder);
+  el.style.setProperty("--label-x", low.x + "px");
+  el.style.setProperty("--label-y", (!isUnder ? low.y : o.shape === "emoji" && Drawings.hasDrawing(o) ? round : halfH) + "px");
+  el.style.setProperty("--label-w", Math.max(halfW * 2 - 8, 130) + "px");
 };
 
 /* ---- Rotation math ---- */
@@ -268,14 +339,18 @@ const rotVec = (x, y, deg) => {
   return { x: x * c - y * s, y: x * s + y * c };
 };
 
-// Allowed x/y range so the object *as it looks* (rotated) stays inside the map.
-// Uses the rotated bounding box instead of the original w × h box.
-const bounds = (o) => {
+// half size of the box you see when it is rotated
+const halfSeen = (o) => {
   // rounded so 90° / 270° give exactly 0 and 1 (cos(270°) is ~1e-16 otherwise)
   const c = Math.round(Math.abs(Math.cos((o.r || 0) * RAD)) * 1e6) / 1e6;
   const s = Math.round(Math.abs(Math.sin((o.r || 0) * RAD)) * 1e6) / 1e6;
-  const halfW = (o.w * c + o.h * s) / 2; // half size of the box you see
-  const halfH = (o.w * s + o.h * c) / 2;
+  return { halfW: (o.w * c + o.h * s) / 2, halfH: (o.w * s + o.h * c) / 2 };
+};
+
+// Allowed x/y range so the object *as it looks* (rotated) stays inside the map.
+// Uses the rotated bounding box instead of the original w × h box.
+const bounds = (o) => {
+  const { halfW, halfH } = halfSeen(o);
   return {
     minX: Math.ceil(halfW - o.w / 2),
     maxX: Math.floor(MAP_W - halfW - o.w / 2),
@@ -713,6 +788,7 @@ const fillDetails = () => {
   fName.value = o.name;
   fNotes.value = o.notes || "";
   fColor.value = o.color;
+  fillLooks(o);
   fillSize(o);
 
   // view mode: only name and notes are shown, and they can't be changed
@@ -742,19 +818,28 @@ const setProp = (key, value) => {
   const o = byId(selectedId);
   if (!o || !editMode) return;
   o[key] = value;
-  const el = layer.querySelector(`[data-id="${o.id}"]`);
-  if (key === "name") el.querySelector(".label span").textContent = value;
-  if (key === "emoji") {
-    el.querySelector(".glyph").textContent = value;
-    fEmoji.textContent = value;
-  }
+  if (key === "name") layer.querySelector(`[data-id="${o.id}"] .label span`).textContent = value;
+  if (key === "emoji") fEmoji.textContent = value;
   if (key === "color") {
-    el.style.setProperty("--color", value);
-    el.style.setProperty("--label", labelColor(value));
     document.querySelectorAll(".swatch").forEach((s) => s.classList.toggle("active", s.dataset.color === value));
   }
+  updateElement(o); // the name and the color also say how it looks
+  if (key !== "look") fillLooks(o);
   save();
 };
+
+/* ---- Look: chosen by the name and the color, or by hand ---- */
+const fLook = document.getElementById("f-look");
+
+const fillLooks = (o) => {
+  const isEmoji = o.shape === "emoji";
+  const auto = isEmoji ? "Dibujo" : `Automático (${Drawings.LOOKS.find(([id]) => id === Drawings.lookOf({ ...o, look: "" }))[1]})`;
+  fLook.replaceChildren(new Option(auto, ""), ...(isEmoji ? [["emoji", "Emoji"]] : Drawings.LOOKS).map(([id, name]) => new Option(name, id)));
+  fLook.value = o.look || "";
+  // an emoji without a drawing can only be an emoji
+  document.getElementById("field-look").classList.toggle("hidden", isEmoji && !Drawings.hasDrawing({ ...o, look: "" }));
+};
+fLook.addEventListener("change", () => setProp("look", fLook.value));
 
 fName.addEventListener("input", () => setProp("name", fName.value));
 
@@ -856,6 +941,7 @@ fileInput.onchange = async () => {
         ...(o.notes ? { notes: String(o.notes) } : {}),
         shape: o.shape || "rect",
         ...(o.shape === "emoji" ? { emoji: String(o.emoji || "❓") } : {}),
+        ...(o.look ? { look: String(o.look) } : {}),
         color: o.color || "#b0bec5",
         x: o.x, y: o.y, w: o.w, h: o.h,
         r: normDeg(+o.r || 0),
@@ -965,4 +1051,6 @@ objects.forEach(keepInside);
 save(); // stores converted old maps in the new format right away
 updateFit();
 render();
+setBackground(layer, Drawings.meadow(), 500, 400);
+setBackground(document.body, Drawings.forest(), 420, 420);
 setEditMode(false); // always open in view mode

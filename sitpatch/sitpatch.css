@@ -1,13 +1,18 @@
 :root {
-  --bg: #1d2620;
-  --bar: #26312a;
-  --border: rgba(255, 255, 255, 0.1);
-  --text: #eef5ef;
-  --muted: rgba(238, 245, 239, 0.6);
-  --accent: #4fc38a;
+  /* same look as the allium farm: white panels, pale green buttons, cream sheets */
+  --bg: #1f3a26;
+  --bar: rgba(255, 255, 255, 0.93);
+  --sheet: #f6f3e4;
+  --button: #dfe8db;
+  --field: #fffdf5;
+  --border: rgba(38, 48, 31, 0.16);
+  --text: #26301f;
+  --muted: #5d6b55;
+  --accent: #1d6b2a;
   --select: #ffd54f;
-  --danger: #ef5350;
-  --topbar-h: 64px;
+  --danger: #b3301b;
+  --shadow: 0 12px 30px -10px rgba(0, 0, 0, 0.55);
+  --topbar-h: 66px;
 }
 
 * {
@@ -23,8 +28,8 @@ body {
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation; /* no double-tap zoom on buttons */
   color: var(--text);
-  background: var(--bg);
-  font-family: "Segoe UI", system-ui, sans-serif;
+  background: var(--bg) var(--land, none) 0 0 / var(--land-size, auto); /* the forest around the map */
+  font-family: sans-serif;
 }
 
 button {
@@ -38,15 +43,19 @@ button {
 
 /* ---- Top bar ---- */
 #topbar {
-  height: var(--topbar-h);
+  width: fit-content;
+  max-width: calc(100vw - 130px); /* leaves room for the back-home link */
+  height: calc(var(--topbar-h) - 14px);
+  margin: 10px 0 4px 14px;
   display: flex;
   align-items: center;
-  gap: 18px;
-  /* right padding leaves room for the back-home link */
-  padding: 0 130px 0 18px;
+  gap: 16px;
+  padding: 0 14px 0 20px;
+  border-radius: 25px;
   background: var(--bar);
-  border-bottom: 1px solid var(--border);
+  box-shadow: var(--shadow);
   overflow-x: auto;
+  scrollbar-width: none;
 }
 
 .brand {
@@ -69,20 +78,20 @@ button {
 }
 
 .tool {
-  width: 40px;
-  height: 40px;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
   display: grid;
   place-items: center;
   border-radius: 10px;
-  border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.05);
+  border: none;
+  background: var(--button);
   cursor: pointer;
-  transition: background 150ms, transform 120ms;
+  transition: filter 150ms, transform 120ms;
 }
 
 .tool:hover {
-  background: rgba(79, 195, 138, 0.2);
-  border-color: var(--accent);
+  filter: brightness(0.94);
 }
 
 .tool:active {
@@ -118,22 +127,23 @@ button {
 }
 
 .action {
-  padding: 8px 12px;
+  padding: 9px 12px;
   border-radius: 10px;
-  border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.05);
+  border: none;
+  background: var(--button);
+  color: #1b3a20;
   font-size: 13px;
   white-space: nowrap;
   cursor: pointer;
 }
 
 .action:hover {
-  background: rgba(255, 255, 255, 0.12);
+  filter: brightness(0.94);
 }
 
-.action.danger:hover {
-  border-color: var(--danger);
-  background: rgba(239, 83, 80, 0.15);
+.action.danger {
+  background: #f6cfc4;
+  color: #6b1b0d;
 }
 
 /* ---- View mode (body without .editing): look, don't touch ---- */
@@ -206,7 +216,7 @@ body:not(.editing) .obj {
   width: 30px;
   height: 18px;
   border-radius: 9px;
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(38, 48, 31, 0.28);
   transition: background 150ms;
 }
 
@@ -222,8 +232,13 @@ body:not(.editing) .obj {
   transition: transform 150ms;
 }
 
-.action.toggle.on .switch {
+.action.toggle.on {
   background: var(--accent);
+  color: white;
+}
+
+.action.toggle.on .switch {
+  background: #7ddc74;
 }
 
 .action.toggle.on .switch::after {
@@ -236,8 +251,8 @@ body:not(.editing) .obj {
   height: calc(100dvh - var(--topbar-h));
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 14px;
+  gap: 6px;
+  padding: 8px 14px 8px;
 }
 
 /* the board is a window onto the map: it fills the space, the map is
@@ -247,8 +262,8 @@ body:not(.editing) .obj {
   flex: 1;
   min-height: 0;
   overflow: hidden;
-  border-radius: 14px;
-  background: #18201b;
+  overflow: clip; /* the names at the edge may go a bit out */
+  overflow-clip-margin: 8px;
   touch-action: none; /* we handle pan / pinch ourselves */
   user-select: none;
   -webkit-user-select: none;
@@ -263,12 +278,26 @@ body:not(.editing) .obj {
   width: 1000px;
   height: 1600px;
   transform-origin: 0 0;
-  border-radius: 18px;
-  box-shadow: 0 20px 50px -20px rgba(0, 0, 0, 0.8), 0 0 0 1px var(--border);
+  border-radius: 26px;
+  box-shadow: 0 0 0 5px rgba(58, 84, 40, 0.75), 0 14px 40px 6px rgba(0, 0, 0, 0.55);
   background:
-    linear-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px) 0 0 / 80px 80px,
-    linear-gradient(90deg, rgba(255, 255, 255, 0.06) 1px, transparent 1px) 0 0 / 80px 80px,
-    radial-gradient(circle at 30% 30%, #8bbf6a, #6a9f4e 70%);
+    radial-gradient(420px 300px at 18% 42%, rgba(196, 206, 104, 0.22), transparent),
+    radial-gradient(500px 360px at 88% 20%, rgba(36, 84, 34, 0.24), transparent),
+    radial-gradient(460px 420px at 52% 72%, rgba(196, 210, 112, 0.2), transparent),
+    radial-gradient(420px 380px at 6% 92%, rgba(36, 84, 34, 0.26), transparent),
+    #689c42 var(--land, none) 0 0 / var(--land-size, auto);
+}
+
+/* the grid only helps to place things */
+body.editing #layer::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.22) 1px, transparent 1px) 0 0 / 80px 80px,
+    linear-gradient(90deg, rgba(255, 255, 255, 0.22) 1px, transparent 1px) 0 0 / 80px 80px;
+  pointer-events: none;
 }
 
 /* zoom buttons, bottom-right of the board */
@@ -282,26 +311,24 @@ body:not(.editing) .obj {
   align-items: center;
   gap: 4px;
   padding: 4px;
-  border-radius: 14px;
-  background: rgba(30, 40, 33, 0.85);
-  border: 1px solid var(--border);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  border-radius: 16px;
+  background: var(--bar);
+  box-shadow: var(--shadow);
 }
 
 .zoom-controls button {
   width: 36px;
   height: 36px;
   border: none;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.06);
+  border-radius: 12px;
+  background: var(--button);
   font-size: 20px;
   line-height: 1;
   cursor: pointer;
 }
 
 .zoom-controls button:hover {
-  background: rgba(255, 255, 255, 0.15);
+  filter: brightness(0.94);
 }
 
 #zoom-level {
@@ -314,7 +341,8 @@ body:not(.editing) .obj {
 #hint-touch {
   margin: 0;
   font-size: 12px;
-  color: var(--muted);
+  color: rgba(255, 255, 255, 0.88);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
   text-align: center;
 }
 
@@ -331,94 +359,60 @@ body:not(.editing) .obj {
 /* ---- Objects ---- */
 .obj {
   position: absolute;
+  pointer-events: none; /* only .turn, which has the real outline */
+}
+
+/* what rotates: the area to click and the handles */
+.turn {
+  position: absolute;
+  inset: 0;
   cursor: grab;
+  pointer-events: auto;
   user-select: none;
   touch-action: none;
 }
 
-.obj.dragging {
+.obj.dragging .turn {
   cursor: grabbing;
 }
 
-/* Shapes: lit from the top-left, soft inner rim, a faint texture and a
-   shadow on the ground. All sizes are in map units so they zoom with it. */
-.shape {
+/* painted by drawings.js, always upright. Its size and margins are set there */
+.picture {
   position: absolute;
-  inset: 0;
-  border-radius: 0; /* square corners; only "rounded" and "ellipse" are round */
-  background-color: var(--color);
-  background-image:
-    radial-gradient(120% 90% at 22% 12%, rgba(255, 255, 255, 0.18), transparent 55%),
-    linear-gradient(160deg,
-      color-mix(in srgb, var(--color) 92%, white),
-      var(--color) 45%,
-      color-mix(in srgb, var(--color) 78%, black));
-  box-shadow:
-    inset 0 0 0 2px rgba(255, 255, 255, 0.18),
-    inset 0 -8px 16px rgba(0, 0, 0, 0.18);
-  filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.3));
-  overflow: hidden;
-  transition: filter 150ms;
+  left: 50%;
+  top: 50%;
+  display: none;
 }
 
-/* faint diagonal texture so large areas don't look flat */
-.shape::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: repeating-linear-gradient(45deg,
-    rgba(255, 255, 255, 0.05) 0 6px,
-    transparent 6px 16px);
-  pointer-events: none;
+.obj.drawn .picture {
+  display: block;
 }
 
-body.editing .obj:hover .shape {
-  filter: brightness(1.07) drop-shadow(0 8px 12px rgba(0, 0, 0, 0.35));
+body.editing .obj:has(.turn:hover) .picture {
+  filter: brightness(1.08);
 }
 
-.obj.rounded .shape {
-  border-radius: 22%;
-}
-
-.obj.ellipse .shape {
-  border-radius: 50%;
-}
-
-.obj.triangle .shape {
-  border-radius: 0;
-  clip-path: polygon(50% 0, 100% 100%, 0 100%);
-}
-
-.obj.hexagon .shape {
-  border-radius: 0;
-  clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
-}
-
-/* name in a small dark pill: readable on any colour */
+/* name in a small dark tag, upright. On the screen it is never too small or too big */
 .label {
   position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 4px;
+  left: calc(50% + var(--label-x, 0px));
+  top: calc(50% + var(--label-y, 0px));
+  z-index: 1;
+  width: max-content;
+  max-width: max(var(--label-w, 200px), calc(90px * var(--inv, 1)));
+  transform: translate(-50%, -50%);
   text-align: center;
-  pointer-events: none;
 }
 
 .label span {
-  max-width: 100%;
-  padding: 3px 12px 4px;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.3);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  display: block;
+  padding: 0.2em 0.6em 0.25em;
+  border-radius: 0.5em;
+  background: rgba(20, 28, 16, 0.72);
   color: #fff;
-  font-weight: 700;
-  font-size: 20px;
+  font-weight: bold;
+  font-size: clamp(11px * var(--inv, 1), 19px, 17px * var(--inv, 1));
   line-height: 1.15;
-  letter-spacing: 0.01em;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
   overflow-wrap: normal; /* never split a word letter by letter */
 }
 
@@ -426,15 +420,15 @@ body.editing .obj:hover .shape {
   display: none;
 }
 
-.obj.triangle .label {
-  padding-top: 35%;
+.obj.under .label {
+  transform: translate(-50%, -10%);
 }
 
-/* emoji objects: no background shape, the emoji fills the box */
-.obj.emoji .shape {
-  display: none;
+.obj.emoji .label span {
+  font-size: clamp(10px * var(--inv, 1), 15px, 15px * var(--inv, 1));
 }
 
+/* emojis without a drawing: the emoji fills the box, with a shadow on the ground */
 .glyph {
   position: absolute;
   inset: 0;
@@ -444,39 +438,26 @@ body.editing .obj:hover .shape {
   font-size: var(--esize, 100px);
   line-height: 1;
   pointer-events: none;
-  filter: drop-shadow(0 8px 6px rgba(0, 0, 0, 0.35));
+  filter: drop-shadow(0 6px 4px rgba(16, 24, 12, 0.45));
   transition: transform 150ms;
 }
 
-body.editing .obj.emoji:hover .glyph {
+.obj.drawn .glyph {
+  display: none;
+}
+
+body.editing .turn:hover .glyph {
   transform: scale(1.06);
 }
 
-.obj.emoji .label {
-  inset: auto;
-  top: 100%;
-  left: 50%;
-  width: max-content;
-  max-width: 300px;
-  transform: translateX(-50%);
-  padding: 2px 0 0;
-}
-
-.obj.emoji .label span {
-  padding: 2px 9px 3px;
-  font-size: 15px;
-  background: rgba(0, 0, 0, 0.42);
-}
-
 /* selection: soft glowing outline (stays the same thickness at any zoom) */
-.obj.selected::after {
+.obj.selected .turn::after {
   content: "";
   position: absolute;
   inset: calc(-6px * var(--inv, 1));
-  border: calc(2px * var(--inv, 1)) solid var(--select);
-  border-radius: 0;
-  box-shadow: 0 0 0 calc(4px * var(--inv, 1)) rgba(255, 213, 79, 0.25),
-    0 0 calc(18px * var(--inv, 1)) rgba(255, 213, 79, 0.35);
+  border: calc(2.5px * var(--inv, 1)) dashed var(--select);
+  border-radius: calc(8px * var(--inv, 1));
+  box-shadow: 0 0 calc(18px * var(--inv, 1)) rgba(255, 213, 79, 0.4);
   pointer-events: none;
 }
 
@@ -489,7 +470,7 @@ body.editing .obj.emoji:hover .glyph {
   margin: calc(-7px * var(--inv, 1));
   border-radius: 50%;
   background: white;
-  border: calc(2px * var(--inv, 1)) solid #333;
+  border: calc(2px * var(--inv, 1)) solid var(--accent);
   display: none;
 }
 
@@ -531,10 +512,9 @@ body.editing .obj.emoji:hover .glyph {
   z-index: 50;
   min-width: 180px;
   padding: 6px;
-  border-radius: 12px;
-  background: #2f3b33;
-  border: 1px solid var(--border);
-  box-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.8);
+  border-radius: 16px;
+  background: var(--sheet);
+  box-shadow: var(--shadow);
   animation: pop 120ms ease-out;
 }
 
@@ -551,11 +531,15 @@ body.editing .obj.emoji:hover .glyph {
 }
 
 #ctx button:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--button);
+}
+
+#ctx button.danger {
+  color: var(--danger);
 }
 
 #ctx button.danger:hover {
-  background: rgba(239, 83, 80, 0.25);
+  background: #f6cfc4;
 }
 
 #ctx hr {
@@ -573,11 +557,10 @@ body.editing .obj.emoji:hover .glyph {
   position: fixed;
   z-index: 60;
   width: 320px;
-  padding: 12px;
-  border-radius: 14px;
-  background: #2f3b33;
-  border: 1px solid var(--border);
-  box-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.8);
+  padding: 14px;
+  border-radius: 20px;
+  background: var(--sheet);
+  box-shadow: var(--shadow);
   animation: pop 120ms ease-out;
 }
 
@@ -597,7 +580,7 @@ body.editing .obj.emoji:hover .glyph {
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+  scrollbar-color: rgba(38, 48, 31, 0.35) transparent;
 }
 
 #emoji-grid button {
@@ -612,7 +595,7 @@ body.editing .obj.emoji:hover .glyph {
 }
 
 #emoji-grid button:hover {
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--button);
 }
 
 #emoji-custom {
@@ -627,7 +610,7 @@ body.editing .obj.emoji:hover .glyph {
   padding: 8px 10px;
   border-radius: 9px;
   border: 1px solid var(--border);
-  background: rgba(0, 0, 0, 0.2);
+  background: var(--field);
   color: var(--text);
   font-size: 15px;
   font-family: inherit;
@@ -643,7 +626,7 @@ body.editing .obj.emoji:hover .glyph {
   border: none;
   border-radius: 9px;
   background: var(--accent);
-  color: #10261a;
+  color: white;
   font-weight: 700;
   cursor: pointer;
 }
@@ -654,7 +637,7 @@ body.editing .obj.emoji:hover .glyph {
   height: 56px;
   border-radius: 12px;
   border: 1px solid var(--border);
-  background: rgba(0, 0, 0, 0.2);
+  background: var(--field);
   font-size: 32px;
   cursor: pointer;
 }
@@ -671,10 +654,11 @@ body.editing .obj.emoji:hover .glyph {
   z-index: 40;
   width: 290px;
   padding: 16px;
-  border-radius: 16px;
-  background: #2b362e;
-  border: 1px solid var(--border);
-  box-shadow: 0 20px 50px -15px rgba(0, 0, 0, 0.8);
+  border-radius: 20px;
+  background: var(--sheet);
+  box-shadow: var(--shadow);
+  max-height: calc(100dvh - var(--topbar-h) - 24px);
+  overflow-y: auto;
   transition: transform 250ms cubic-bezier(0.3, 1, 0.5, 1), opacity 200ms;
 }
 
@@ -701,7 +685,7 @@ body.editing .obj.emoji:hover .glyph {
   height: 30px;
   border: none;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--button);
   cursor: pointer;
 }
 
@@ -719,18 +703,20 @@ body.editing .obj.emoji:hover .glyph {
   color: var(--muted);
 }
 
-#f-name {
+#f-name,
+#f-look {
   padding: 10px 12px;
   border-radius: 10px;
   border: 1px solid var(--border);
-  background: rgba(0, 0, 0, 0.2);
+  background: var(--field);
   color: var(--text);
   font-size: 15px;
   font-family: inherit;
   outline: none;
 }
 
-#f-name:focus {
+#f-name:focus,
+#f-look:focus {
   border-color: var(--accent);
 }
 
@@ -740,7 +726,7 @@ body.editing .obj.emoji:hover .glyph {
   padding: 10px 12px;
   border-radius: 10px;
   border: 1px solid var(--border);
-  background: rgba(0, 0, 0, 0.2);
+  background: var(--field);
   color: var(--text);
   font-family: inherit;
   font-size: 16px; /* 16px+ avoids iOS zoom on focus */
@@ -779,12 +765,12 @@ body.editing .obj.emoji:hover .glyph {
   width: 22px;
   height: 22px;
   border-radius: 6px;
-  border: 2px solid transparent;
+  border: 2px solid var(--border);
   cursor: pointer;
 }
 
 .swatch.active {
-  border-color: white;
+  border-color: var(--text);
 }
 
 .rot-row {
@@ -809,7 +795,7 @@ body.editing .obj.emoji:hover .glyph {
   height: 30px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: rgba(0, 0, 0, 0.2);
+  background: var(--button);
   cursor: pointer;
 }
 
@@ -826,14 +812,15 @@ body.editing .obj.emoji:hover .glyph {
   width: 100%;
   padding: 10px;
   border-radius: 10px;
-  border: 1px solid rgba(239, 83, 80, 0.5);
-  background: rgba(239, 83, 80, 0.12);
-  color: #ff8a80;
+  border: none;
+  background: #f6cfc4;
+  color: #6b1b0d;
+  font-weight: bold;
   cursor: pointer;
 }
 
 .danger-btn:hover {
-  background: rgba(239, 83, 80, 0.25);
+  filter: brightness(0.94);
 }
 
 @keyframes pop {
@@ -845,6 +832,7 @@ body.editing .obj.emoji:hover .glyph {
 
 /* iOS zooms the page when focusing inputs under 16px */
 #f-name,
+#f-look,
 #emoji-input {
   font-size: 16px;
 }
@@ -898,13 +886,15 @@ body.editing .obj.emoji:hover .glyph {
 /* ---- Phones ---- */
 @media (max-width: 900px) {
   :root {
-    --topbar-h: 52px;
+    --topbar-h: 58px;
     --toolbar-h: 64px;
   }
 
   /* top: just the name (and the back-home link) */
   #topbar {
-    padding: 0 110px 0 14px;
+    margin: 8px 0 4px 8px;
+    height: calc(var(--topbar-h) - 12px);
+    padding: 0 18px;
   }
 
   .group-label {
@@ -923,7 +913,8 @@ body.editing .obj.emoji:hover .glyph {
     justify-content: space-around;
     gap: 4px;
     background: var(--bar);
-    border-top: 1px solid var(--border);
+    border-radius: 22px 22px 0 0;
+    box-shadow: 0 -6px 20px -8px rgba(0, 0, 0, 0.5);
   }
 
   .tool {
@@ -952,10 +943,9 @@ body.editing .obj.emoji:hover .glyph {
     align-items: stretch;
     gap: 4px;
     padding: 6px;
-    border-radius: 14px;
-    background: #2f3b33;
-    border: 1px solid var(--border);
-    box-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.8);
+    border-radius: 18px;
+    background: var(--sheet);
+    box-shadow: var(--shadow);
   }
 
   #actions.open {
@@ -974,10 +964,6 @@ body.editing .obj.emoji:hover .glyph {
     height: calc(100dvh - var(--topbar-h) - var(--toolbar-h) - env(safe-area-inset-bottom));
     padding: 8px;
     gap: 6px;
-  }
-
-  #board {
-    border-radius: 12px;
   }
 
   #hint-touch {
