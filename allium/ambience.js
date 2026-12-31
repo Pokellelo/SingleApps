@@ -1,6 +1,6 @@
-// The sounds of the garden: birds by day, crickets at night, the rain, and a
-// small bell when a flower opens. All of them go through one filter, so under
-// the ground they sound far away.
+// The sounds of the garden: birds by day, crickets at night, the rain, the
+// stream where the bulbs are cleaned, and a small bell when a flower opens. All
+// of them go through one filter, so under the ground they sound far away.
 
 const PERCHES = [-0.8, -0.3, 0.35, 0.85]; // from left to right
 const CRICKETS = [
@@ -119,7 +119,7 @@ const updateAmbience = (dt) => {
   const deep = player !== null && player.z < 0;
   glide(garden.muffle, deep ? 420 : 18000);
   glide(garden.volume, GARDEN_VOLUME * (view === "clean" ? 0.45 : 1)); // the table has its own music
-  glide(garden.low, wet * 0.16);
+  glide(garden.low, wet * 0.16 + (view === "clean" ? 0.05 : 0)); // the stream is there
   glide(garden.high, wet * 0.05);
 
   if ((nextSound.bird -= dt) <= 0) {

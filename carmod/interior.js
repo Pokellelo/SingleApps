@@ -278,7 +278,7 @@ const buildInterior = (skin, c, b, info, bins) => {
         add("seat", roundBox(0.12, h * 0.6, 0.075, 0.035, 3), at(-0.225, h * 0.36, s * wide * 0.38, back));
         add("seat", roundBox(0.4, 0.07, 0.08, 0.035, 3), at(0.03, 0.045, s * wide * 0.4, 0.12));
       }
-      add("seat", roundBox(0.09, 0.15, 0.24, 0.04, 4), at(-0.36 - h * 0.3, h * 0.92, 0, back * 0.6));
+      add("seat", roundBox(0.09, 0.15, 0.24, 0.04, 4), at(-0.325 - h * 0.152, h * 0.8 + 0.068, 0, back * 0.8));
       return;
     }
     // bucket: one shell with wings at the shoulders and the head

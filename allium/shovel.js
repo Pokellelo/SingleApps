@@ -70,7 +70,8 @@ const plantBulb = (x, y, plot) => {
   if (!isOpen(plot)) floatAt(at, "Clear this area first");
   else if (!size) floatAt(at, "No clean bulbs");
   else if (!hasRoom(plot)) floatAt(at, "This area is full");
-  else {
+  else if (canWork(at)) {
+    tire("plant");
     bulbBox[size.id]--;
     selected = createPlant({ x, y, plot, size: PLANTED_SIZE[size.id], color: randomColor() });
     keepInPlot(selected);
@@ -90,6 +91,8 @@ const digUp = (p) => {
     floatAt(p, "Your last bulb! Wait until it splits");
     return;
   }
+  if (!canWork(p)) return;
+  tire("shovel");
   if (splits) releaseOffset(p, true);
   const size = bulbSize(p);
   bulbBox[size.id]++;

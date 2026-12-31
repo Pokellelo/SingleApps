@@ -573,7 +573,7 @@ let farmerC, farmerImage = null; // the picture that is in its texture
 farmerS.texture = paintedTexture(ART_W, ART_H, (c) => (farmerC = c));
 
 const updateFarmerNode = () => {
-  const image = personPicture(farmerPose(), FARMER, { hold: farmer.act && !farmer.to ? holdTool(farmer.act) : null });
+  const image = personPicture(farmerPose(), farmerLook(), { hold: farmer.act && !farmer.to ? holdTool(farmer.act) : null });
   const { texture } = farmerS;
   if (image !== farmerImage) {
     farmerImage = image;

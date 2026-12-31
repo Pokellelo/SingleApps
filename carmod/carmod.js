@@ -37,7 +37,11 @@ const drawPicker = () => {
     e.classList.toggle("active", id === group);
     return e;
   }));
-  $("cars").replaceChildren(...Object.entries(CARS).filter(([, c]) => group === "all" || c.group === group).map(([id, c]) => {
+  // by group, brand and year
+  const rank = ([, c]) => GROUPS.findIndex((g) => g[0] === c.group);
+  const list = Object.entries(CARS).filter(([, c]) => group === "all" || c.group === group)
+    .sort((a, b) => rank(a) - rank(b) || a[1].brand.localeCompare(b[1].brand) || a[1].year - b[1].year);
+  $("cars").replaceChildren(...list.map(([id, c]) => {
     const e = make("button", { className: "car", onclick: () => openCar(id) });
     const img = make("img", { alt: "", width: 480, height: 176 });
     // a car added by hand, without its picture yet

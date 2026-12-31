@@ -5,7 +5,11 @@ const SLEEP_SPEED = 18; // how much faster the time goes in bed
 
 const houseD = document.getElementById("houseButtons");
 const sleepB = document.getElementById("btn-sleep");
+const eatB = document.getElementById("btn-eat");
+const washB = document.getElementById("btn-wash");
 let sleeping = false;
+let napping = false; // during the day, only until there is enough stamina
+let washing = null; // { left, hot }, left in seconds
 
 // In units, standing on 0, 0. card: it is for the shop, not in the room.
 // at: where it goes, x from -1 to 1 and y from 0, the wall, to 1, the front.
@@ -323,28 +327,123 @@ const drawMat = () => {
   ctx.restore();
 };
 
-const canSleep = () => owns("bed") && daytime.clock > DAY_PART - 0.12;
+const isEvening = () => daytime.clock > DAY_PART - 0.12;
+const canSleep = () => isEvening() || needs.stamina < 0.6;
 
 const updateHouseButtons = () => {
   setHidden(houseD, view !== "house");
   if (houseD.hidden) return;
-  setHidden(sleepB, !owns("bed"));
-  sleepB.disabled = !canSleep() && !sleeping;
-  setText(sleepB, sleeping ? "Wake up" : canSleep() ? "Sleep until the morning" : "Not tired yet");
+  sleepB.disabled = washing !== null || (!canSleep() && !sleeping);
+  setText(sleepB, sleeping ? "Wake up" : isEvening() ? "😴 Sleep" : "😴 Rest");
+  eatB.disabled = sleeping || washing !== null || !meals || needs.food > 0.9;
+  setText(eatB, `🍚 Eat (${meals})`);
+  washB.disabled = sleeping || washing !== null || needs.clean > washKind().most - 0.04;
+  setText(washB, owns("boiler") ? "🚿 Hot shower" : "🪣 Cold wash");
 };
 sleepB.addEventListener("click", () => {
+  if (washing) return;
   sleeping = !sleeping && canSleep();
+  napping = sleeping && !isEvening();
 });
+eatB.addEventListener("click", eat);
+washB.addEventListener("click", () => {
+  if (sleeping || washing || needs.clean > washKind().most - 0.04) return;
+  startSound();
+  washing = { left: washKind().seconds, hot: owns("boiler") };
+});
+
+const wakeUp = () => {
+  floatText(viewW / 2, viewH * 0.35, napping ? "⚡ Rested!" : "☀️ Good morning!");
+  sleeping = napping = false;
+  save();
+};
+const updateWash = (dt) => {
+  const { most, seconds } = washKind();
+  washing.left -= dt;
+  if (needs.clean < most) changeNeed("clean", Math.min(most - needs.clean, (dt / seconds) * 1.1));
+  if (washing.left > 0) return;
+  floatText(viewW / 2, viewH * 0.35, washing.hot ? "✨ Completely clean!" : "🥶 Cold, but cleaner");
+  if (washing.hot) changeNeed("stamina", 0.08);
+  washing = null;
+  playSound("done");
+  save();
+};
+
+// Behind a curtain, in a wooden tub. The water comes from the boiler, or from a
+// bucket that hangs there
+const WASH_AT = { at: [0.34, 0.1] };
+const drawWash = (time) => {
+  const [px, y, size] = spotInRoom(WASH_AT);
+  const { hot } = washing, x = px - size * 0.85;
+  oval(ctx, x, y, size * 0.95, size * 0.16, "rgba(30, 16, 8, 0.3)");
+  drawPerson(ctx, x, y - size * 0.08, size * 2.5, mixPose(STANDING, REACHING, inSteps(0.12 + 0.12 * Math.sin(time * 5), 12)), farmerLook(), { side: 1 });
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(size, size);
+  ctx.lineCap = ctx.lineJoin = "round";
+  if (hot) {
+    limb(ctx, [[0.85, -2.95], [0.1, -2.95], [0.1, -2.84]], 0.07, [176, 116, 72]);
+    blob(ctx, 0.1, -2.8, 0.2, 0.06, [196, 202, 206]);
+  } else {
+    limb(ctx, [[0.42, -3.6], [0.42, -3.1]], 0.03, [120, 92, 60]);
+    ctx.save();
+    ctx.translate(0.42, -2.95);
+    ctx.rotate(-0.9);
+    ctx.beginPath();
+    tracePoints(ctx, [[-0.26, -0.24], [0.26, -0.24], [0.2, 0.26], [-0.2, 0.26]]);
+    ctx.fillStyle = "#8f98a0";
+    ctx.fill();
+    limb(ctx, [[-0.26, -0.24], [0.26, -0.24]], 0.05, [186, 194, 200]);
+    ctx.restore();
+  }
+  ctx.beginPath();
+  for (let i = 0; i < 16; i++) {
+    const way = (time * 2.2 + rand(391, i)) % 1, wx = 0.08 + (rand(392, i) - 0.5) * (0.34 + 0.24 * way);
+    ctx.moveTo(wx, -2.72 + way * 1);
+    ctx.lineTo(wx, -2.6 + way * 1);
+  }
+  ctx.strokeStyle = "rgba(168, 214, 240, 0.85)";
+  ctx.lineWidth = 0.035;
+  ctx.stroke();
+  // the curtain
+  limb(ctx, [[-0.85, -1.98], [0.85, -1.98]], 0.05, [150, 156, 160]);
+  for (let i = 0; i < 10; i++) {
+    const w = 1.6 / 10, sway = 0.02 * Math.sin(time * 2 + i);
+    ctx.fillStyle = i % 2 ? "#e9eef0" : "#7fb2cc";
+    ctx.beginPath();
+    tracePoints(ctx, [[-0.8 + i * w, -1.96], [-0.8 + (i + 1) * w + 0.005, -1.96], [-0.8 + (i + 1) * w + sway + 0.005, -0.3], [-0.8 + i * w + sway, -0.3]]);
+    ctx.fill();
+  }
+  // the tub
+  ctx.beginPath();
+  tracePoints(ctx, [[-0.92, -0.46], [0.92, -0.46], [0.8, 0.06], [-0.8, 0.06]]);
+  ctx.fillStyle = "#8a5c36";
+  ctx.fill();
+  for (let i = 1; i < 8; i++) limb(ctx, [[-0.92 + i * 0.23, -0.44], [-0.8 + i * 0.2, 0.05]], 0.015, [96, 62, 36]);
+  limb(ctx, [[-0.88, -0.3], [0.88, -0.3]], 0.05, [150, 156, 160]);
+  for (let i = 0; i < (hot ? 7 : 0); i++) {
+    const way = (time * 0.35 + i / 7) % 1;
+    ctx.fillStyle = `rgba(255, 255, 255, ${0.34 * Math.sin(way * Math.PI)})`;
+    ctx.beginPath();
+    ctx.arc((rand(393, i) - 0.5) * 1.7 + Math.sin(time + i) * 0.1, -1.7 - way * 1.5, 0.16 + 0.24 * way, 0, TAU);
+    ctx.fill();
+  }
+  ctx.restore();
+};
 
 const houseScene = {
   close: () => {
-    sleeping = false;
+    sleeping = napping = false;
+    washing = null;
+    setWater("");
   },
-  update: () => {
-    if (sleeping && daytime.clock < DAY_PART - 0.12) {
-      sleeping = false;
-      floatText(viewW / 2, viewH * 0.35, "☀️ Good morning!");
-    }
+  update: (dt) => {
+    if (washing) updateWash(dt);
+    setWater(washing ? "clean" : "");
+    if (!sleeping) return;
+    if (napping && needs.stamina >= sleepPlace().most - 0.02) wakeUp();
+    else if (isEvening()) napping = false; // it got late: until the morning
+    else if (!napping) wakeUp();
   },
   draw: (time) => {
     drawRoom(time);
@@ -352,13 +451,18 @@ const houseScene = {
     const farmerAt = owns("table") ? [-0.25, 0.75] : [0.1, 0.7];
     const parts = HOME_ITEMS.filter(({ id }) => owns(id)).map(({ id }) => ({ ...HOME_THINGS[id], id }));
     const order = ({ id, at }) => (id === "rug" ? -1 : at[1]);
-    if (!sleeping) parts.push({ id: "farmer", at: farmerAt });
+    if (washing) parts.push({ id: "wash", ...WASH_AT });
+    else if (!sleeping) parts.push({ id: "farmer", at: farmerAt });
     for (const part of parts.sort((a, b) => order(a) - order(b))) {
       const [x, y, size] = spotInRoom(part);
       if (part.id === "farmer") {
         oval(ctx, x, y, size * 0.5, size * 0.1, "rgba(30, 16, 8, 0.3)");
         const breath = 0.05 + 0.05 * Math.sin(time * 1.3);
-        drawPerson(ctx, x, y, size * 2.5, mixPose(SQUATTING, STANDING, inSteps(breath * 0.4, 50)), FARMER, { side: 1 });
+        drawPerson(ctx, x, y, size * 2.5, mixPose(SQUATTING, STANDING, inSteps(breath * 0.4, 50)), farmerLook(), { side: 1 });
+        continue;
+      }
+      if (part.id === "wash") {
+        drawWash(time);
         continue;
       }
       if (!part.up && part.id !== "rug") oval(ctx, x, y, size * part.wide * 0.5, size * 0.12, "rgba(30, 16, 8, 0.28)");
@@ -371,11 +475,19 @@ const houseScene = {
     }
     if (sleeping) {
       // only the head is out of the blanket
-      const [x, y, size] = spotInRoom(HOME_THINGS.bed);
+      const [x, bedY, size] = spotInRoom(HOME_THINGS.bed), y = bedY + (owns("bed") ? 0 : size * 1.12);
+      if (!owns("bed")) {
+        ctx.fillStyle = "#6f8a9c";
+        ctx.beginPath();
+        ctx.roundRect(x - size * 0.92, y - size * 1.34, size * 2.1, size * 0.4, size * 0.14);
+        ctx.fill();
+        ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
+        for (let i = 0; i < 4; i++) ctx.fillRect(x + size * (-0.66 + i * 0.48), y - size * 1.34, size * 0.1, size * 0.4);
+      }
       ctx.save();
       ctx.translate(x - size * 1.12, y - size * 1.28);
       ctx.rotate(-Math.PI / 2 + 0.2);
-      drawPerson(ctx, 0, size * 2.2, size * 2.45, STANDING, FARMER, { headOnly: true, asleep: true });
+      drawPerson(ctx, 0, size * 2.2, size * 2.45, STANDING, farmerLook(), { headOnly: true, asleep: true });
       ctx.restore();
       ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
       ctx.textAlign = "center";
@@ -417,7 +529,11 @@ const houseScene = {
     return ["Your house", n ? `${n} of ${HOME_ITEMS.length} things` : "There is nothing here yet"];
   },
   hint: () => {
-    if (sleeping) return "Sleeping…";
+    if (sleeping) return napping ? "Resting…" : "Sleeping…";
+    if (washing) return washing.hot ? "Hot water, at last" : "It is very cold!";
+    if (needs.stamina < 0.4 && !canSleep()) return "You are tired: rest a bit";
+    if (needs.food < LOW) return meals ? "You are hungry: eat something" : "You are hungry: buy food at the shops";
+    if (needs.clean < LOW) return "You are dirty: people at the market will not stop";
     if (owns("tv")) return `📺 Tomorrow they will want ${sizeNamed(wantedOn(calendar.day + 1)).name.toLowerCase()} bulbs`;
     return HOME_ITEMS.every(({ id }) => owns(id)) ? "It feels like home" : "Sell bulbs at the market, then buy things at the shops";
   },

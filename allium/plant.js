@@ -163,25 +163,6 @@ const soilTile = makeTile("#4b3425", (stamp) => {
   }
 });
 
-const grassPattern = ctx.createPattern(grassTile, "repeat");
-const placePattern = (pattern, squash = camera.sin) => {
-  const k = (camera.scale * TILE_UNITS) / TILE;
-  const [ox, oy] = project(0, 0, 0);
-  const { turnSin, turnCos } = camera;
-  pattern.setTransform(
-    new DOMMatrix([k * turnCos, k * turnSin * squash, -k * turnSin, k * turnCos * squash, ox, oy]),
-  );
-  return pattern;
-};
-
-const drawLawn = () => {
-  ctx.fillStyle = placePattern(grassPattern);
-  ctx.fillRect(0, 0, viewW, viewH);
-  washSeason();
-  ctx.fillRect(0, 0, viewW, viewH);
-  ctx.globalAlpha = 1;
-};
-
 /* ---------- Shapes ---------- */
 
 const tracePoints = (c, points) => {

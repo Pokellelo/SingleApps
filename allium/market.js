@@ -188,7 +188,7 @@ const interest = () => {
   const goods = market.goods.filter(Boolean);
   if (!goods.length) return 0;
   const kinds = new Set(goods.map((g) => g.size)).size;
-  return Math.min(0.92, (0.3 + 0.09 * kinds + 0.012 * goods.length + (owns("umbrella") ? 0.2 : 0)));
+  return Math.min(0.92, 0.3 + 0.09 * kinds + 0.012 * goods.length + (owns("umbrella") ? 0.2 : 0)) * charm();
 };
 
 const updatePerson = (p, dt) => {
@@ -206,7 +206,7 @@ const updatePerson = (p, dt) => {
       if (busy.length < MOST_BUYERS && place !== undefined && Math.random() < interest()) {
         p.state = "come";
         p.place = place;
-      }
+      } else if (needs.clean < LOW && Math.random() < 0.5) say(p, pick(["Phew!", "What a smell!", "🤢"]));
     }
     return;
   }
@@ -644,7 +644,7 @@ const drawMarket = (time) => {
   giving[10] = [0.33, -0.3];
   giving[9] = [0.14, -0.32];
   oval(ctx, fx, fy, person * 0.2, person * 0.05, "rgba(30, 18, 12, 0.3)");
-  drawPerson(ctx, fx, fy, person * 1.02, mixPose(SQUATTING, giving, inSteps(Math.max(breath, market.hand), 16)), FARMER);
+  drawPerson(ctx, fx, fy, person * 1.02, mixPose(SQUATTING, giving, inSteps(Math.max(breath, market.hand), 16)), farmerLook());
 
   for (const f of market.flights) {
     if (f.age < 0) continue;
@@ -787,6 +787,6 @@ const marketScene = {
     const laid = market.goods.some(Boolean);
     if (!laid && !inBasketLeft().length) return cleanTotal() ? "" : "You have no clean bulbs. Dig some up and clean them";
     if (!laid) return "Place your bulbs on the sheet: tap the basket";
-    return "Wait for somebody to stop";
+    return needs.clean < LOW ? "You are dirty and few people stop. Wash at home" : "Wait for somebody to stop";
   },
 };

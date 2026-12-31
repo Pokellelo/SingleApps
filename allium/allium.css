@@ -50,11 +50,11 @@ body {
   left: 50%;
   top: 10px;
   transform: translateX(-50%);
-  padding: 12px 24px;
+  padding: 6px 24px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   text-align: center;
   opacity: 0.9;
   background-color: white;
@@ -118,6 +118,10 @@ body {
   gap: 4px;
 }
 
+#levelDisplay #views button {
+  padding: 5px 11px;
+}
+
 #levelDisplay #btn-sound {
   padding: 3px 8px;
 }
@@ -137,11 +141,67 @@ body {
   font-size: 15px;
 }
 
-#wallet .hungry {
-  padding: 1px 6px;
-  border-radius: 8px;
+/* stamina, food and cleanliness */
+#needs {
+  display: flex;
+  gap: 5px;
+  align-self: stretch;
+}
+
+#levelDisplay #needs button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  font-size: 12px;
+}
+
+#levelDisplay #needs b {
+  font-size: 13px;
+}
+
+#needs span {
+  flex: 1;
+  min-width: 22px;
+  height: 7px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.16);
+  overflow: hidden;
+}
+
+#needs i {
+  display: block;
+  height: 100%;
+  transform-origin: left;
+  background: #e0a31e;
+}
+
+#needs .food i {
+  background: #6fae3c;
+}
+
+#needs .clean i {
+  background: #3d9fd3;
+}
+
+#levelDisplay #needs .low {
+  background: #f6cfc4;
+}
+
+#needs .low i {
   background: #c0341d;
-  color: white;
+}
+
+#houseButtons {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+
+#stagePanel #houseButtons button {
+  padding: 9px 10px;
+  white-space: nowrap;
 }
 
 .coin {
@@ -628,11 +688,11 @@ button.bug:focus-visible {
   #levelDisplay {
     left: 10px;
     transform: none;
-    padding: 10px 12px;
+    padding: 7px 12px;
   }
 
   #levelDisplay #views button {
-    padding: 7px 8px;
+    padding: 6px 8px;
   }
 
   #levelDisplay #btn-reset {

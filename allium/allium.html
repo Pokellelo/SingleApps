@@ -43,7 +43,8 @@
                 <b id="clean">0</b> <small>clean</small>
             </span>
         </div>
-        <small id="wallet"><span title="Money"><i class="coin"></i> <b id="money">0</b></span> <span title="Meals">🍚 <b id="meals">0</b></span> <span id="rain" hidden>🌧️</span> <span id="pests"></span><button id="btn-reset" onclick="resetGame()">Clear save</button><button id="btn-sound" aria-label="Sound" title="Sound"></button></small>
+        <small id="wallet"><span title="Money"><i class="coin"></i> <b id="money">0</b></span> <span id="rain" hidden>🌧️</span> <span id="pests"></span><button id="btn-reset" onclick="resetGame()">Clear save</button><button id="btn-sound" aria-label="Sound" title="Sound"></button></small>
+        <div id="needs"></div>
         <div id="views">
             <button class="active" data-view="aerial">Farm</button>
             <button data-view="house">House</button>
@@ -68,7 +69,7 @@
         <div id="washSteps" hidden></div>
         <div id="areas" hidden></div>
         <div id="deal" hidden></div>
-        <div id="houseButtons" hidden><button id="btn-sleep">Sleep</button></div>
+        <div id="houseButtons" hidden><button id="btn-sleep"></button><button id="btn-eat"></button><button id="btn-wash"></button></div>
         <small id="hint"></small>
         <button id="btn-bug" hidden>Change bug</button>
         <button id="btn-garden" hidden>Back to the garden</button>
@@ -120,7 +121,9 @@
 <script type="text/javascript" src="./ambience.js"></script>
 <script type="text/javascript" src="./combo.js"></script>
 <script type="text/javascript" src="./finds.js"></script>
+<script type="text/javascript" src="./stream.js"></script>
 <script type="text/javascript" src="./cleaning.js"></script>
+<script type="text/javascript" src="./needs.js"></script>
 <script type="text/javascript" src="./market.js"></script>
 <script type="text/javascript" src="./shops.js"></script>
 <script type="text/javascript" src="./house.js"></script>

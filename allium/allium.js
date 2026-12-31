@@ -5,7 +5,8 @@
 // The farm: plant.js and pictures.js draw the plants, farm.js what is around
 // them, and farmview.js puts it all on the screen with PixiJS. land.js has the
 // areas and the farmer, shovel.js digs up the bulbs.
-// Other places: cleaning.js, market.js, shops.js and house.js.
+// Other places: cleaning.js at the stream.js, market.js, shops.js and house.js.
+// What the farmer needs, like food and sleep, is in needs.js.
 // The world: weather.js, daytime.js, calendar.js, sound.js, ambience.js, and
 // the insects in bugs.js, pests.js, bugs3d.js, scene3d.js and pov.js.
 
@@ -223,10 +224,12 @@ const spreadPlants = (dt) => {
 
 const waterPlant = (p) => {
   selected = p;
+  if (!canWork(p)) return;
   p.water = Math.min(MAX_WATER, p.water + WATER_SECONDS * wateringPower());
   p.wet = 1;
   watered = true;
   sendFarmer(p, "water");
+  tire("water");
   for (let i = 0; i < 14; i++) {
     const a = Math.random() * TAU;
     const r = Math.random() * 0.7;
@@ -592,9 +595,9 @@ const updateHint = () => {
   else if (view === "aerial" && !plantsIn(spot.plot).length) hint = "Use the 🌱 button to plant clean bulbs here";
   else if (shovelOn) hint = bulbTotal() ? "Bulbs are fattest after flowering" : "Tap a plant to dig up its bulb";
   else if (alive.length && !squashed) hint = "Tap a pest a few times before it kills the plant";
+  else if (needHint()) hint = needHint();
   else if (!watered) hint = "Tap a plant to water it and it grows faster";
   else if (!turned && view === "aerial") hint = "Drag to turn around the garden";
-  else if (!meals) hint = "You are hungry and weak: buy food at the shops";
   else if (dirtyBulbs.length && dirtyBulbs.length === bulbTotal()) hint = "Tap the dirty bulbs counter to clean them";
   else if (cleanTotal() >= 3 && money < 5) hint = "Take your clean bulbs to the market";
   else if (view === "aerial" && !hasRoom(spot.plot)) hint = "This area is full: dig up some bulbs, or work on another one";
@@ -803,7 +806,7 @@ const frame = (now) => {
   updateDigs(dt);
   updateLand(dt);
   updateFarmer(dt);
-  updateMeals();
+  updateNeeds(dt * (sleeping ? SLEEP_SPEED : 1));
   if (view === "clean") updateTable(dt);
   SCENES[view]?.update(dt);
   updateAmbience(dt);

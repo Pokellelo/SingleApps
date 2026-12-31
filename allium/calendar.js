@@ -58,12 +58,6 @@ const updateCalendar = () => {
 // A color of the grass in this season
 const inSeason = (color) => mix(color, calendar.tint, calendar.amount);
 
-// The grass is already drawn, this goes over it
-const washSeason = (strength = 1) => {
-  ctx.globalAlpha = calendar.amount * strength;
-  ctx.fillStyle = css(calendar.tint);
-};
-
 // Petals, leaves or snow over the top `height` px of the screen. In winter it
 // snows more when it would rain. draw(x, y, size, thin, turn, color) for each
 const eachFalling = (height, time, draw) => {

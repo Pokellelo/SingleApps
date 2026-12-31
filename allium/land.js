@@ -86,7 +86,9 @@ const workOn = (c) => {
     floatAt(c, `You need a ${tool}. See the shops`);
     return;
   }
+  if (!canWork(c)) return;
   sendFarmer(c, tool);
+  tire(tool);
   c.left -= owns("steel") ? 2 : 1;
   c.shake = 1;
   addChips(c, colors, c.left > 0 ? 6 : 16);

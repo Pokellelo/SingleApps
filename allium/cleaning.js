@@ -1,6 +1,6 @@
-// The cleaning table: a picnic blanket on the grass, seen from above, with a
-// basket of dirty bulbs, one of clean bulbs, and the bulb that is being cleaned
-// in the middle. Water comes first; then the roots and the peel, in any order.
+// The cleaning of the bulbs at the stream, see stream.js for the place: a basket
+// of dirty bulbs, one of clean bulbs, and the bulb that is being cleaned on a flat
+// stone in the middle. Water comes first; then the roots and the peel, in any order.
 
 const DIRTY_WORDS = {
   dirt: ["A bit of dirt", "Dirty", "Very muddy"],
@@ -129,9 +129,26 @@ const progressOf = ({ clods, roots, peel }) => {
 
 /* ---------- Work ---------- */
 
+// In the water basket all of them get washed
+const soakBulbs = () => {
+  if (!owns("tub")) return;
+  let washed = 0;
+  for (const bulb of dirtyBulbs) {
+    if (!bulb.washed) washed++;
+    bulb.washed = true;
+  }
+  if (!washed) return;
+  const { baskets: [[x, y]], basket } = tableLayout();
+  floatText(Math.max(x, 90), y - basket, `💧 ${washed} washed`);
+  playSound("plop");
+  save();
+};
+
 // The next one of the basket goes to the middle
 const takeBulb = () => {
   table.bulb = dirtyBulbs[0] || null;
+  // the worm had nowhere to hide in the water
+  if (table.bulb && table.bulb.washed && table.bulb.find === "worm" && !table.bulb.found) freeWorm(table.bulb, tableLayout().baskets[0]);
   table.parts = table.bulb && partsOf(table.bulb);
   table.enter = 0;
   table.tool = table.pull = null;
@@ -147,6 +164,7 @@ const openTable = () => {
   table.down = false;
   table.shake = table.shine = table.bump = 0;
   stopCombo();
+  soakBulbs();
   takeBulb();
 };
 
@@ -173,6 +191,7 @@ const finishIfClean = () => {
   if (!isClean()) return;
   const { cm, find } = table.bulb;
   dirtyBulbs.shift();
+  tire("bulb");
   table.leaving = { cm, age: 0, gold: find === "gold", twin: find === "twin" ? cm * TWIN_SIZE : 0 };
   if (table.leaving.gold) goldBulbs.push(sizeOfCm(cm).id);
   if (table.leaving.twin) bulbBox[sizeOfCm(table.leaving.twin).id]++;
@@ -191,12 +210,12 @@ const pourAt = ([x, y], seconds) => {
   for (const c of clods) {
     if (!c.left) continue;
     const far = Math.hypot(c.x - x, c.y - y) / (WATER_REACH * (1 + 0.3 * comboPace()) + c.size * 0.5);
-    if (far < 1) c.left -= seconds * WATER_POWER * (owns("boiler") ? 2 : 1) * comboSpeed() * (1.2 - 0.6 * far);
+    if (far < 1) c.left -= seconds * WATER_POWER * comboSpeed() * (1.2 - 0.6 * far);
     if (c.left < 0.12) {
       c.left = 0;
       playSound("plop");
       reward("dirt", [c.x, c.y], ["#4a2f1c", "#6b4830", "#9fd8f2"]);
-      if (c.worm !== undefined) freeWorm(table.bulb, [c.x, c.y]);
+      if (c.worm !== undefined) freeWorm(table.bulb, fromBulb([c.x, c.y]));
     }
     left += c.left;
   }
@@ -251,7 +270,7 @@ const takePeel = (piece, [dx, dy]) => {
   piece.done = true;
   table.bulb.peeled.push(piece.id);
   const l = Math.hypot(dx, dy) || 1;
-  table.loose.push({ piece, x: dx, y: dy, vx: (dx / l) * 2.4, vy: (dy / l) * 2.4, turn: dx * 0.5, spin: dx > 0 ? 2 : -2, age: 0 });
+  table.loose.push({ piece, x: dx, y: dy, vx: (dx / l) * 3.2, vy: (dy / l) * 3.2, turn: dx * 0.5, spin: dx > 0 ? 2 : -2, age: 0 });
   playSound("rip");
   reward("peel", [Math.sin((piece.from + piece.to) / 2) * 0.9, 0], ["#e8bd84", "#b98149", "#fff0cc"]);
   // under the last layer
@@ -315,7 +334,7 @@ const tableMove = (point) => {
   if (table.pull) {
     const { piece, from } = table.pull;
     table.pull.move = minus([...at, 0], [...from, 0]);
-    const far = Math.hypot(...table.pull.move) / (PULL_LENGTH / comboSpeed());
+    const far = Math.hypot(...table.pull.move) / ((PULL_LENGTH * (owns("gloves") ? 0.5 : 1)) / comboSpeed());
     if (Math.abs(far - table.pull.heard) > 0.12) {
       table.pull.heard = far;
       playSound("crackle", Math.min(1, far));
@@ -413,7 +432,8 @@ const updateTable = (dt) => {
     working ||= muddy;
     water = muddy ? "dirt" : "clean";
     pourAt(at, dt);
-    const { radius } = tableLayout();
+    const place = tableLayout(), { radius } = place;
+    if (muddy && Math.random() < dt * 9) addMud(place);
     for (let i = 0; i < 4 && table.drops.length < 220; i++) {
       const splash = i > 1; // the others are still falling from the can
       table.drops.push({
@@ -426,6 +446,11 @@ const updateTable = (dt) => {
         mud: splash && muddy,
       });
     }
+  }
+  // it comes out of the water basket
+  if (owns("tub") && table.bulb && table.enter > 0.02 && table.enter < 1 && table.drops.length < 220) {
+    const { baskets: [[bx, by]], middle: [mx, my], radius } = tableLayout(), come = ramp(table.enter, table.leaving ? 0.5 : 0, 1);
+    if (come > 0) table.drops.push({ x: lerp(bx, mx, come) + (Math.random() - 0.5) * radius * come, y: lerp(by, my, come) + radius * 0.5 * come, vx: (Math.random() - 0.5) * 30, vy: 170, age: 0, life: 0.35 });
   }
   setWater(water);
   updateCombo(dt, working);
@@ -441,8 +466,21 @@ const updateTable = (dt) => {
     l.x += l.vx * dt;
     l.y += l.vy * dt;
     l.turn += l.spin * dt;
+    if (l.piece && l.age > FALL_SECONDS && !l.down) {
+      l.down = true;
+      l.floats = floatPeel(l);
+    }
   }
-  table.loose = table.loose.filter((l) => l.age < 0.9);
+  table.loose = table.loose.filter((l) => l.age < 0.9 && !l.floats);
+  updateStream(dt);
+};
+
+// The peel that falls in the stream goes away with the water
+const FALL_SECONDS = 0.6;
+const floatPeel = ({ piece, x, y, turn }) => {
+  const place = tableLayout(), { middle: [mx, my], radius } = place;
+  const middle = Math.sin((piece.from + piece.to) / 2) * 0.8, a = TILT + turn; // of the piece
+  return letFloat(place, mx + (x + Math.cos(a) * middle) * radius, my + (y + Math.sin(a) * middle) * radius, { item: piece, radius, turn: a, middle });
 };
 
 /* ---------- Drawing ---------- */
@@ -458,66 +496,35 @@ const tableLayout = () => {
   const cx = left + width / 2;
   const wide = width > height * 1.15;
   const basket = wide ? Math.min(width * 0.13, height * 0.27, 130) : Math.min(width * 0.17, height * 0.15);
-  const side = wide ? Math.min(width * 0.33, 400) : width * 0.27;
-  const by = wide ? top + height * 0.5 : top + basket * 1.25;
+  const side = wide ? Math.min(width * 0.35, 520) : width * 0.27;
   const unitSize = wide ? Math.min(height * 0.27, width * 0.12) : Math.min(width * 0.25, height * 0.2);
   const cm = table.bulb ? table.bulb.cm : 6;
-  const patchSize = wide && !low ? Math.min(1.3, width / 900) : 1;
-  const px = Math.min(width * 0.96, 1120) / 2 - 56 * patchSize, py = top + height - 36 * patchSize;
+  const signSize = wide && !low ? Math.min(1.3, width / 900) : 1;
+  const px = Math.min(width * 0.96, 1300) / 2 - 56 * signSize;
+  // the corners at the sides of the panel are free
+  const py = wide && !low ? viewH - 58 * signSize : top + height - 42;
+  const by = wide ? top + height * (low ? 0.52 : 0.62) : py - 34 - basket * 1.3;
+  const my = wide ? top + height * 0.46 : top + height * 0.31;
+  const slab = { x: cx, y: my + unitSize * 0.14, rx: unitSize * 1.65, ry: unitSize * 1.32, tall: unitSize * 0.2 };
   return {
-    patchSize,
-    patches: [[cx - px, py], [cx + px, py]],
+    signSize,
+    signs: [[cx - px, py], [cx + px, py]],
     cx, cy: top + height / 2, width, height, basket,
     baskets: [[cx - side, by], [cx + side, by]],
-    middle: [cx, wide ? top + height * 0.46 : top + height * 0.62],
+    middle: [cx, my],
     unitSize,
     radius: unitSize * bulbScale(cm),
+    // the stream: its far side, the near one at the baskets and at the flat stone
+    u: unitSize * 0.62, // one unit of the farm
+    slab,
+    far: low ? 26 : wide ? viewH * 0.105 : top - 8,
+    shore: by - basket * 0.5,
+    cove: slab.y + slab.ry * 0.55,
+    coveEnds: [slab.rx * 0.9, Math.max(slab.rx * 0.9 + 40, side - basket * 0.3)],
   };
 };
 // Small ones are not too small to work on them
 const bulbScale = (cm) => lerp(0.68, 1.05, clamp((cm - 2.8) / 4.9));
-
-const drawBlanket = ({ cx, cy, width, height }) => {
-  const w = Math.min(width * 0.96, 1120), h = height * 1.02;
-  const cell = Math.max(26, Math.min(w, h) / 13);
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(-0.018);
-  ctx.fillStyle = "rgba(14, 24, 8, 0.35)";
-  ctx.fillRect(-w / 2 + 7, -h / 2 + 9, w, h);
-  // fringes
-  ctx.beginPath();
-  for (let x = -w / 2 + 4; x < w / 2; x += 9) {
-    ctx.moveTo(x, -h / 2 - 8);
-    ctx.lineTo(x, h / 2 + 8);
-  }
-  ctx.strokeStyle = "#f4ead8";
-  ctx.lineWidth = 3;
-  ctx.stroke();
-  ctx.fillStyle = "#fbf5e9";
-  ctx.fillRect(-w / 2, -h / 2, w, h);
-  ctx.beginPath();
-  ctx.rect(-w / 2, -h / 2, w, h);
-  ctx.clip();
-  // two half transparent bands make the darker squares where they cross
-  ctx.fillStyle = "rgba(196, 40, 44, 0.46)";
-  for (let x = -Math.ceil(w / cell / 4) * 2 * cell - cell / 2; x < w / 2; x += cell * 2) ctx.fillRect(x, -h / 2, cell, h);
-  for (let y = -Math.ceil(h / cell / 4) * 2 * cell - cell / 2; y < h / 2; y += cell * 2) ctx.fillRect(-w / 2, y, w, cell);
-  // soft folds
-  for (const [x, a] of [[-0.22, 0.09], [0.17, -0.07]]) {
-    const fold = ctx.createLinearGradient(x * w - 30, 0, x * w + 30, 0);
-    fold.addColorStop(0, "rgba(60, 20, 20, 0)");
-    fold.addColorStop(0.5, "rgba(60, 20, 20, 0.14)");
-    fold.addColorStop(0.56, "rgba(255, 255, 255, 0.2)");
-    fold.addColorStop(1, "rgba(255, 255, 255, 0)");
-    ctx.save();
-    ctx.transform(1, 0, a, 1, 0, 0);
-    ctx.fillStyle = fold;
-    ctx.fillRect(x * w - 30, -h / 2, 60, h);
-    ctx.restore();
-  }
-  ctx.restore();
-};
 
 const traceBulb = (from = -Math.PI / 2, to = Math.PI / 2, grow = 1, rough = null) => {
   const wave = (k, edge) => (rough === null ? 0 : (rand(rough, k + edge * 40) - 0.5) * 0.09);
@@ -682,8 +689,8 @@ const drawWorkBulb = ({ middle: [x, y], radius, baskets }, time) => {
   const shake = calm.matches ? 0 : table.shake ** 2 * Math.sin(table.shake * 16) * 0.035;
   ctx.scale(size * (1 + shake), size * (1 - shake));
   ctx.rotate(TILT);
-  oval(ctx, 0.12, 0.12, 1.12, 1, "rgba(40, 14, 14, 0.28)");
-  if (dirt > 0) oval(ctx, 0.05, 0.2, 1.45 * dirt, 1.25 * dirt, `rgba(80, 120, 150, ${0.16 * dirt})`); // wet cloth
+  oval(ctx, 0.12, 0.12, 1.12, 1, "rgba(24, 24, 18, 0.32)");
+  if (dirt > 0) oval(ctx, 0.05, 0.2, 1.45 * dirt, 1.25 * dirt, `rgba(38, 48, 50, ${0.2 * dirt})`); // wet stone
 
   // the dirt over a worm shakes now and then
   const hiding = calm.matches ? null : parts.clods.find((c) => c.worm !== undefined);
@@ -723,7 +730,7 @@ const drawLoose = ({ middle: [x, y], radius }) => {
     ctx.translate(x + l.x * radius, y + l.y * radius);
     ctx.scale(radius, radius);
     ctx.rotate(TILT + l.turn);
-    ctx.globalAlpha = 1 - ramp(l.age, 0.35, 0.9);
+    ctx.globalAlpha = 1 - ramp(l.age, FALL_SECONDS, 0.9);
     if (l.root) drawRoot(l.root.points.slice(1), 0);
     else drawPeelPiece(l.piece, 0.5);
     ctx.restore();
@@ -756,54 +763,6 @@ const drawMiniBulb = (x, y, size, turn, bulb, gold) => {
   ctx.restore();
 };
 
-const drawBasket = ([x, y], r, bulbs, label) => {
-  oval(ctx, x + r * 0.1, y + r * 0.14, r * 1.06, r * 1.02, "rgba(40, 14, 14, 0.3)");
-  oval(ctx, x, y, r, r * 0.95, "#8a5a2c");
-  // the woven rim
-  ctx.lineCap = "round";
-  for (const [part, color] of ["#d9a566", "#b9823f"].entries()) {
-    ctx.beginPath();
-    for (let i = part; i < 44; i += 2) {
-      const a = (i / 44) * TAU;
-      ctx.moveTo(x + Math.cos(a) * r * 0.8, y + Math.sin(a) * r * 0.76);
-      ctx.lineTo(x + Math.cos(a + 0.16) * r * 0.97, y + Math.sin(a + 0.16) * r * 0.92);
-    }
-    ctx.strokeStyle = color;
-    ctx.lineWidth = r * 0.1;
-    ctx.stroke();
-  }
-  oval(ctx, x, y, r * 0.78, r * 0.74, "#5a3818");
-  oval(ctx, x + r * 0.03, y + r * 0.05, r * 0.72, r * 0.67, "#6f4822");
-  bulbs.forEach(({ cm, bulb, gold }, i) => {
-    const a = i * 2.39996 + 0.6;
-    const far = 0.44 * Math.sqrt((i + 0.3) / Math.max(4, bulbs.length)) * r;
-    drawMiniBulb(x + Math.cos(a) * far, y + Math.sin(a) * far, r * 0.26 * bulbScale(cm), a * 1.7, bulb, gold);
-  });
-  // the handle goes over
-  ctx.beginPath();
-  ctx.moveTo(x - r * 0.86, y - r * 0.12);
-  ctx.quadraticCurveTo(x, y - r * 0.5, x + r * 0.86, y - r * 0.12);
-  ctx.strokeStyle = "rgba(50, 26, 8, 0.35)";
-  ctx.lineWidth = r * 0.13;
-  ctx.stroke();
-  ctx.strokeStyle = "#c08a48";
-  ctx.lineWidth = r * 0.09;
-  ctx.stroke();
-
-  ctx.save();
-  ctx.font = `bold ${Math.max(13, Math.min(18, r * 0.2))}px sans-serif`;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  const w = ctx.measureText(label).width + 22;
-  ctx.fillStyle = "rgba(20, 28, 16, 0.85)";
-  ctx.beginPath();
-  ctx.roundRect(x - w / 2, y + r * 0.86, w, 26, 13);
-  ctx.fill();
-  ctx.fillStyle = "white";
-  ctx.fillText(label, x, y + r * 0.86 + 13.5);
-  ctx.restore();
-};
-
 const IN_BASKET = 11; // the ones that are drawn
 const cleanInBasket = () => {
   const left = { ...bulbBox };
@@ -827,13 +786,13 @@ const cleanInBasket = () => {
 
 // The mouse has its own hand, this one is for the keys
 const drawHand = (x, y, closed) => {
-  const long = closed ? 8 : 17;
+  const long = closed ? 8 : 17, skin = owns("gloves") ? "#f2c43e" : "#ffe2c0";
   const lines = [[-9, -2, -11, -long + 3], [-3, -4, -3, -long - 3], [3, -4, 4, -long - 2], [9, -2, 11, -long + 3], [-9, 8, closed ? -13 : -19, closed ? 2 : -1]];
   ctx.save();
   ctx.translate(x, y + 8);
   ctx.lineCap = "round";
   // the wider dark one is the edge of the other
-  for (const [grow, color] of [[3, "#4a2f1c"], [0, "#ffe2c0"]]) {
+  for (const [grow, color] of [[3, "#4a2f1c"], [0, skin]]) {
     ctx.strokeStyle = ctx.fillStyle = color;
     ctx.lineWidth = 6 + grow;
     ctx.beginPath();
@@ -914,20 +873,18 @@ const drawHalo = (x, y, r, color, alpha) => {
 };
 
 const drawTable = (time) => {
-  camera.sin = camera.turnCos = 1; // straight from above
-  camera.cos = camera.turnSin = camera.x = camera.y = 0;
-  camera.scale = 110;
-  originY = viewH / 2;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const place = tableLayout();
-  drawLawn();
-  drawBlanket(place);
-  drawPatches(place);
+  drawStream(place);
+  drawSigns(place);
   const waiting = dirtyBulbs.slice(1); // the first one is in the middle
-  drawBasket(place.baskets[0], place.basket, waiting.slice(0, IN_BASKET).map((bulb) => ({ cm: bulb.cm, bulb })), `Dirty ${dirtyBulbs.length}`);
+  const inWater = owns("tub");
+  drawBasket(place.baskets[0], place.basket, waiting.slice(0, IN_BASKET).map((bulb) => ({ cm: bulb.cm, bulb })), `${inWater ? "Washed" : "Dirty"} ${dirtyBulbs.length}`, inWater);
   const bump = calm.matches ? 0 : Math.sin(table.bump * Math.PI) * 0.07;
   drawBasket(place.baskets[1], place.basket * (1 + bump), cleanInBasket(), `Clean ${bulbTotal() - dirtyBulbs.length}`);
-  drawDayTint(viewH, 0.4); // there is enough light to work at night
+  drawSeasonFall(viewH, time);
+  if (rain.amount > 0.01) drawRainLines(viewH, time);
+  drawDayTint(viewH, 0.45); // there is enough light to work at night
 
   drawWorkBulb(place, time);
   drawLoose(place);
@@ -977,11 +934,12 @@ const updateTablePanel = () => {
 
 const tableTitle = () => {
   if (!table.bulb) return ["All the bulbs are clean!", ""];
-  const { cm, dirt, roots, peel, find, found } = table.bulb;
+  const { cm, dirt, roots, washed, find, found } = table.bulb;
+  const outer = table.parts.peel.findLast((p) => !p.done); // the layer that is seen
   const special = found ? { gold: "Golden ", twin: "Twin " }[find] || "" : "";
   return [
     `${special}${special ? sizeOfCm(cm).name.toLowerCase() : sizeOfCm(cm).name} bulb · ${cm.toFixed(1)} cm`,
-    [DIRTY_WORDS.dirt[dirt], DIRTY_WORDS.roots[roots], DIRTY_WORDS.peel[peel]].join(" · "),
+    [washed ? "Washed" : DIRTY_WORDS.dirt[dirt], DIRTY_WORDS.roots[roots], outer ? DIRTY_WORDS.peel[outer.layer] : "no peel"].join(" · "),
   ];
 };
 

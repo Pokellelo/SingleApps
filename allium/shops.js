@@ -1,13 +1,15 @@
 // The money, what it buys, and the street with the three shops. Each thing for
 // the house is drawn by house.js, here are only its name, price and use.
 
-const FIRST_MEALS = 3;
+const FIRST_MEALS = 3; // each one is eaten when the player wants, see needs.js
 const ITEMS = [
   { id: "hoe", shop: "tools", name: "Hoe", price: 30, words: "Clears the weeds of a new area" },
   { id: "can", shop: "tools", name: "Big watering can", price: 70, words: "Each time you water counts double" },
   { id: "scissors", shop: "tools", name: "Sharp scissors", price: 80, words: "Cut the roots from farther away" },
+  { id: "gloves", shop: "tools", name: "Rubber gloves", price: 90, words: "The peel comes off with half of the pull" },
   { id: "pickaxe", shop: "tools", name: "Pickaxe", price: 120, words: "Breaks the rocks of a new area" },
   { id: "umbrella", shop: "tools", name: "Red umbrella", price: 140, words: "More people stop at your place in the market" },
+  { id: "tub", shop: "tools", name: "Water basket", price: 180, words: "Dirty bulbs float in it and wash themselves" },
   { id: "steel", shop: "tools", name: "Steel tools", price: 220, words: "New areas need half of the work" },
   { id: "rice", shop: "food", name: "Bowl of rice", price: 4, meals: 1, words: "1 meal" },
   { id: "basket", shop: "food", name: "Rice and vegetables", price: 11, meals: 3, words: "3 meals" },
@@ -15,17 +17,16 @@ const ITEMS = [
   { id: "lamp", shop: "home", name: "Lamp", price: 25, words: "A warm light for the night" },
   { id: "rug", shop: "home", name: "Rug", price: 40, words: "The floor is cold without it" },
   { id: "table", shop: "home", name: "Table and stools", price: 60, words: "A good place to eat" },
-  { id: "bed", shop: "home", name: "Bed", price: 90, words: "Sleep until the morning" },
-  { id: "stove", shop: "home", name: "Stove", price: 110, words: "Cook at home: each meal lasts two days" },
+  { id: "bed", shop: "home", name: "Bed", price: 90, words: "Rest well: all of your stamina comes back" },
+  { id: "stove", shop: "home", name: "Stove", price: 110, words: "Hot meals: each one fills you up completely" },
   { id: "shelf", shop: "home", name: "Shelf", price: 75, words: "With a vase for an allium" },
   { id: "fan", shop: "home", name: "Fan", price: 85, words: "For the hot summer days" },
-  { id: "boiler", shop: "home", name: "Boiler", price: 200, words: "Hot water: the dirt goes away twice as fast" },
+  { id: "boiler", shop: "home", name: "Boiler", price: 200, words: "Hot showers: you get completely clean" },
   { id: "tv", shop: "home", name: "TV", price: 300, words: "The news say which bulbs they will want tomorrow" },
 ];
 const HOME_ITEMS = ITEMS.filter((item) => item.shop === "home");
 
 const moneyD = document.getElementById("money");
-const mealsD = document.getElementById("meals");
 const shopD = document.getElementById("shop");
 const shopNameD = document.getElementById("shopName");
 const shopMoneyD = document.getElementById("shopMoney");
@@ -33,7 +34,6 @@ const shopItemsD = document.getElementById("shopItems");
 
 let money = 0;
 let meals = FIRST_MEALS;
-let fedOn = 0; // the sunrise of the last meal
 let goldBulbs = []; // sizes of the clean golden bulbs, they are also in bulbBox
 const owned = new Set();
 
@@ -51,18 +51,18 @@ const plainBox = () => {
 const emptyWallet = () => {
   money = 0;
   meals = FIRST_MEALS;
-  fedOn = 0;
+  freshNeeds();
   goldBulbs = [];
   owned.clear();
   market.goods.fill(null);
 };
 
-const walletData = () => ({ money, meals, fedOn, gold: goldBulbs, owned: [...owned] });
+const walletData = () => ({ money, meals, needs: needsData(), gold: goldBulbs, owned: [...owned] });
 
 const loadWallet = (data) => {
   money = Math.max(0, Math.floor(data.money) || 0);
   meals = data.meals ?? FIRST_MEALS;
-  fedOn = data.fedOn ?? daytime.sunrises;
+  freshNeeds(data.needs);
   for (const id of data.owned || []) if (ITEMS.some((item) => item.id === id)) owned.add(id);
   // before there was a market nobody wrote down which clean ones were golden
   const box = cleanBox();
@@ -75,21 +75,9 @@ const loadWallet = (data) => {
   }
 };
 
-// One meal every morning. Without food the farmer is weak
-const updateMeals = () => {
-  while (fedOn < daytime.sunrises) {
-    fedOn++;
-    if (owns("stove") && fedOn % 2) continue;
-    if (meals === 1) floatText(viewW / 2, viewH * 0.36, "🍚 That was your last meal");
-    meals = Math.max(0, meals - 1);
-  }
-};
-const wateringPower = () => (owns("can") ? 2 : 1) * (meals ? 1 : 0.5);
-
 const updateWallet = () => {
   setText(moneyD, money);
-  setText(mealsD, meals);
-  mealsD.parentElement.classList.toggle("hungry", !meals);
+  updateNeedBars();
   updateDeal();
   setHidden(shopD, view !== "shops" || !shopOpen);
   updateHouseButtons();
@@ -125,6 +113,29 @@ const SMALL_THINGS = {
       c.lineWidth = 0.1;
       c.stroke();
     }
+  },
+  gloves: (c) => {
+    for (const [side, color] of [[1, [214, 160, 40]], [-1, [242, 196, 62]]]) {
+      const x = side * 0.36;
+      for (let i = 0; i < 4; i++) limb(c, [[x - 0.2 + i * 0.135, -0.8], [x - 0.27 + i * 0.18, -1.42 - (i % 3 ? 0.12 : 0)]], 0.13, color);
+      limb(c, [[x + side * 0.2, -0.62], [x + side * 0.46, -1.02]], 0.14, color);
+      c.fillStyle = css(color);
+      c.beginPath();
+      c.roundRect(x - 0.27, -0.95, 0.54, 0.92, 0.12);
+      c.fill();
+      c.fillStyle = css(shade(color, 0.8));
+      c.fillRect(x - 0.3, -0.16, 0.6, 0.13);
+    }
+  },
+  tub: (c) => {
+    c.save();
+    c.translate(0, -0.95);
+    paintBasket(c, 0.95, true);
+    for (const [x, y] of [[-0.3, -0.2], [0.28, -0.08]]) {
+      blob(c, x, y, 0.2, 0.17, [226, 184, 126]);
+      limb(c, [[x, y - 0.12], [x + 0.04, y - 0.3]], 0.07, [196, 148, 92]);
+    }
+    c.restore();
   },
   pickaxe: (c) => {
     limb(c, [[0, 0], [0, -1.55]], 0.1, [156, 108, 60]);
@@ -347,7 +358,7 @@ const shopsScene = {
     oval(ctx, fx, fy, h * 0.17, h * 0.035, "rgba(30, 18, 12, 0.3)");
     ctx.save();
     ctx.translate(0, 0);
-    drawPerson(ctx, fx, fy, h * 0.92, mixPose(STANDING, REACHING, inSteps(0.05 + 0.05 * Math.sin(time * 1.5), 25)), FARMER, {
+    drawPerson(ctx, fx, fy, h * 0.92, mixPose(STANDING, REACHING, inSteps(0.05 + 0.05 * Math.sin(time * 1.5), 25)), farmerLook(), {
       back: true,
       carry: carryBasket,
     });

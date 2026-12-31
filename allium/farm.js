@@ -145,16 +145,17 @@ const forestTile = makeTile("#1f3a22", (stamp) => {
 /* ---------- Pictures of what stands ---------- */
 
 const sprites = new Map();
+let spritePx = SPRITE_PX;
 
 // draw(c) works in units, with 0, 0 at the middle of the bottom
 const spriteOf = (name, w, h, draw) => {
   let sprite = sprites.get(name);
   if (!sprite) {
     const image = document.createElement("canvas");
-    image.width = Math.ceil(w * SPRITE_PX);
-    image.height = Math.ceil(h * SPRITE_PX);
+    image.width = Math.ceil(w * spritePx);
+    image.height = Math.ceil(h * spritePx);
     const c = image.getContext("2d");
-    c.setTransform(SPRITE_PX, 0, 0, SPRITE_PX, image.width / 2, image.height);
+    c.setTransform(spritePx, 0, 0, spritePx, image.width / 2, image.height);
     c.lineCap = c.lineJoin = "round";
     draw(c);
     sprite = { image, w, h };
@@ -162,6 +163,18 @@ const spriteOf = (name, w, h, draw) => {
   }
   return sprite;
 };
+// Bigger pictures, for something that is painted once from nearer. They are not
+// kept, and the ones of the farm stay as they were
+const inDetail = (px, paint) => {
+  const kept = [...sprites];
+  sprites.clear();
+  spritePx = clamp(px, SPRITE_PX, 150);
+  paint();
+  spritePx = SPRITE_PX;
+  sprites.clear();
+  for (const [name, sprite] of kept) sprites.set(name, sprite);
+};
+
 // The forest is always green, so the season only shows a little on it
 const leafTint = (color, k = 0.55) => mix(color, calendar.tint, calendar.amount * k);
 

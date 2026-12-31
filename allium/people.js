@@ -384,6 +384,20 @@ const drawFace = (out, [hx, hy], look, asleep) => {
   dot(4, 5, mouth);
 };
 
+// Spots of soil on the clothes, only over what is already drawn
+const drawMud = (c, body, much) => {
+  c.globalCompositeOperation = "source-atop";
+  body.forEach(([x, y], i) => {
+    if (i === 2) return; // not on the eyes
+    for (let k = 0; k < much; k++) {
+      const r = 0.012 + 0.014 * rand(371 + k, i);
+      blob(c, x + (rand(372 + k, i) - 0.5) * 0.13, y + (rand(381 + k, i) - 0.4) * 0.13, r * 1.3, r, k % 2 ? [92, 60, 40] : [122, 84, 54]);
+    }
+  });
+  if (much > 1) blob(c, body[2][0] - 0.01, body[2][1] + 0.052, 0.022, 0.012, [122, 84, 54]);
+  c.globalCompositeOperation = "source-over";
+};
+
 const makeSprite = (body, look, options) => {
   const c = bigCtx, k = ART * SMOOTH;
   c.setTransform(1, 0, 0, 1, 0, 0);
@@ -392,6 +406,7 @@ const makeSprite = (body, look, options) => {
   c.lineCap = c.lineJoin = "round";
   c.save();
   drawBody(c, body, look, options);
+  if (look.mud && !options.headOnly) drawMud(c, body, look.mud);
   c.restore();
   const { to, out } = choosePixels();
   if (!options.back) drawFace(out, body[2], look, options.asleep);

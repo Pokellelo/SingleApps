@@ -8,12 +8,12 @@ const FINDS = [
 ];
 const TWIN_SIZE = 0.72; // the second bulb, compared to the first
 const WORM_SECONDS = 5.5;
-const WORM_JUMP = 0.65; // seconds, from the bulb to the blanket
+const WORM_JUMP = 0.65; // seconds, from the bulb to the stone
 
 const noFinds = () => Object.fromEntries(FINDS.map(({ id }) => [id, 0]));
 
 let finds = noFinds(); // how many of each, since the beginning
-let worms = []; // { from, to, turn, age } on the blanket, in px
+let worms = []; // { from, to, turn, age } on the stone, in px
 
 // What a new dirty bulb hides, mostly nothing
 const hideFind = () => {
@@ -34,8 +34,7 @@ const showFind = (bulb) => {
 };
 
 // It jumps out and goes back to the garden, where it is good for the soil
-const freeWorm = (bulb, at) => {
-  const from = fromBulb(at);
+const freeWorm = (bulb, from) => {
   const { middle: [x, y], radius } = tableLayout();
   const side = from[0] < x ? -1 : 1;
   worms.push({ from, to: [x + side * radius * 1.15, y + radius * 0.95], turn: side > 0 ? 0.4 : Math.PI - 0.4, age: 0 });
@@ -134,24 +133,30 @@ const drawGleam = ({ peel }, bulb, time) => {
   if (piece) drawStar(Math.sin(piece.from) * widthAt(-0.15), -0.15, 0.16 * blink, "#ffe27a");
 };
 
-// A piece of cloth sewn on the blanket
-const drawPatch = ([x, y], size, turn, title, draw) => {
+// A wooden board on a stick, like the sign of the market
+const drawBoard = ([x, y], size, turn, title, draw) => {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(size, size);
   ctx.rotate(turn);
-  ctx.fillStyle = "rgba(60, 16, 16, 0.25)";
-  ctx.fillRect(-46, -25, 96, 56);
-  ctx.fillStyle = "#fdf3dc";
-  ctx.fillRect(-48, -28, 96, 56);
-  ctx.strokeStyle = "#b8393d";
-  ctx.lineWidth = 1.6;
-  ctx.setLineDash([5, 3.5]);
-  ctx.strokeRect(-44, -24, 88, 48);
-  ctx.setLineDash([]);
+  for (const side of [-1, 1]) {
+    oval(ctx, side * 30 + 5, 45, 11, 3, "rgba(20, 16, 8, 0.35)");
+    ctx.fillStyle = side < 0 ? "#7d5c3c" : "#66482e";
+    ctx.fillRect(side * 30 - 4, 10, 8, 35);
+  }
+  ctx.fillStyle = "rgba(30, 18, 8, 0.3)";
+  ctx.fillRect(-46, -25, 98, 57);
+  // three planks
+  ["#cfa570", "#c79c66", "#bd915b"].forEach((color, i) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(-49 + (i % 2) * 2, -28 + i * 19, 97, 19);
+    ctx.fillStyle = "rgba(90, 58, 30, 0.45)";
+    ctx.fillRect(-49 + (i % 2) * 2, -28 + i * 19 + 18, 97, 1.2);
+  });
+  for (const side of [-1, 1]) for (const ny of [-22, 23]) oval(ctx, side * 43, ny, 1.6, 1.6, "#5b4a3c"); // nails
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillStyle = "#7a2a2c";
+  ctx.fillStyle = "#3f2816";
   ctx.font = "bold 11px sans-serif";
   ctx.fillText(title, 0, -16);
   draw();
@@ -174,15 +179,15 @@ const FIND_ICONS = {
   },
 };
 
-// The best combo at one corner of the blanket, the finds at the other
-const drawPatches = ({ patches: [left, right], patchSize }) => {
+// The best combo at one corner of the bank, the finds at the other
+const drawSigns = ({ signs: [left, right], signSize }) => {
   const pop = calm.matches || !combo.record ? 0 : combo.pop * 0.12;
-  drawPatch(left, patchSize * (1 + pop), -0.05, "Best combo", () => {
-    ctx.fillStyle = combo.record ? "#d9661f" : "#3f2a1a";
+  drawBoard(left, signSize * (1 + pop), -0.03, "Best combo", () => {
+    ctx.fillStyle = combo.record ? "#b03a12" : "#3f2a1a";
     ctx.font = "bold 20px sans-serif";
     ctx.fillText(combo.best ? `×${combo.best}` : "–", 0, 7);
   });
-  drawPatch(right, patchSize, 0.04, "Rare finds", () => {
+  drawBoard(right, signSize, 0.025, "Rare finds", () => {
     FINDS.forEach(({ id }, i) => {
       ctx.save();
       ctx.translate((i - 1) * 28, 2);
