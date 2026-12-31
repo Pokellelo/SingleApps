@@ -520,16 +520,16 @@ const drawFloating = (x, y, r, list) => {
     ring(r * (0.12 + 0.66 * way), r * (0.12 + 0.66 * way) * BASKET_MOUTH, x, y - r * 0.115, 0.3 * (1 - way));
   }
   list.sort((a, b) => a.y - b.y);
-  for (const { x: bx, y: by, size, turn, bulb, gold } of list) {
+  for (const { x: bx, y: by, size, turn, bulb, solo } of list) {
     const bob = Math.sin(time * 1.6 + turn * 3), cx = bx + Math.sin(time * 0.5 + turn) * r * 0.03, cy = by + bob * r * 0.018;
     oval(ctx, cx, cy + size * 0.5, size * 1.15, size * 0.6, "rgba(16, 44, 48, 0.3)");
-    drawMiniBulb(cx, cy, size, Math.sin(turn * 2) * 0.55 + bob * 0.06, bulb, gold);
+    drawMiniBulb(cx, cy, size, Math.sin(turn * 2) * 0.55 + bob * 0.06, bulb, solo);
     oval(ctx, cx, cy + size * 0.82, size * 1.16, size * 0.62, "rgba(104, 158, 158, 0.72)");
     ring(size * (1.2 + 0.05 * bob), size * 0.58, cx, cy + size * 0.72, 0.4);
   }
 };
 
-// bulbs: { cm, bulb, gold }[]. wet: it is the one with water
+// bulbs: { cm, bulb, solo }[]. wet: it is the one with water
 const drawBasket = ([x, y], r, bulbs, label, wet = false) => {
   const basketPicture = basketPictures[wet ? "wet" : "dry"];
   // it is painted again only when the size of the screen changes; when a bulb
@@ -544,12 +544,12 @@ const drawBasket = ([x, y], r, bulbs, label, wet = false) => {
   }
   oval(ctx, x + r * 0.16, y + r * 0.62, r * 0.98, r * 0.5, "rgba(20, 16, 8, 0.36)");
   ctx.drawImage(basketPicture.image, x - r * 1.1, y - r * 1.1, r * 2.2, r * 2.2);
-  const list = bulbs.map(({ cm, bulb, gold }, i) => {
+  const list = bulbs.map(({ cm, bulb, solo }, i) => {
     const a = i * 2.39996 + 0.6, far = 0.5 * Math.sqrt((i + 0.3) / Math.max(4, bulbs.length)) * r;
-    return { x: x + Math.cos(a) * far, y: y - r * 0.12 + Math.sin(a) * far * BASKET_MOUTH, size: r * 0.26 * bulbScale(cm), turn: a * 1.7, bulb, gold };
+    return { x: x + Math.cos(a) * far, y: y - r * 0.12 + Math.sin(a) * far * BASKET_MOUTH, size: r * 0.26 * bulbScale(cm), turn: a * 1.7, bulb, solo };
   });
   if (wet) drawFloating(x, y, r, list);
-  else for (const b of list) drawMiniBulb(b.x, b.y, b.size, b.turn, b.bulb, b.gold);
+  else for (const b of list) drawMiniBulb(b.x, b.y, b.size, b.turn, b.bulb, b.solo);
 
   ctx.save();
   ctx.font = `bold ${Math.max(13, Math.min(18, r * 0.2))}px sans-serif`;

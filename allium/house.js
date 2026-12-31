@@ -348,6 +348,7 @@ sleepB.addEventListener("click", () => {
   if (washing) return;
   sleeping = !sleeping && canSleep();
   napping = sleeping && !isEvening();
+  if (sleeping && chicksToLock()) floatText(viewW / 2, viewH * 0.35, "🦊 The chicks are still outside!");
 });
 eatB.addEventListener("click", eat);
 washB.addEventListener("click", () => {
@@ -358,6 +359,7 @@ washB.addEventListener("click", () => {
 
 const wakeUp = () => {
   floatText(viewW / 2, viewH * 0.35, napping ? "⚡ Rested!" : "☀️ Good morning!");
+  if (!napping && eaten) floatText(viewW / 2, viewH * 0.42, `🦊 A fox took ${chickWords(eaten)}`);
   sleeping = napping = false;
   save();
 };
@@ -533,6 +535,7 @@ const houseScene = {
     return ["Your house", n ? `${n} of ${HOME_ITEMS.length} things` : "There is nothing here yet"];
   },
   hint: () => {
+    if (coopWarning()) return coopWarning();
     if (sleeping) return napping ? "Resting…" : "Sleeping…";
     if (washing) return washing.hot ? "Hot water, at last" : "It is very cold!";
     if (isExhausted()) return "No energy left: rest before you go on";

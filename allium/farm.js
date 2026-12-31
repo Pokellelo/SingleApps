@@ -490,6 +490,50 @@ const drawOuthouse = () => {
   drawSide([[10.6, -11.4, 3.9], [13.6, -11.4, 3.9], [13.6, -14.7, 4.8], [10.6, -14.7, 4.8]], snowy(RUST), 8, true, 0.35);
 };
 
+// door, front, foot and floor: where the chicks go up, see coop.js
+const COOP = { x0: 9.6, x1: 12.4, y0: -0.6, y1: 1.6, z0: 0.8, z1: 3, top: 3.7, door: 10.5, front: 1.65, foot: 3.3, floor: 0.85 };
+const COOP_RED = [168, 70, 56], COOP_WHITE = [236, 226, 206];
+const drawRamp = () => {
+  const { door, front, foot, floor } = COOP;
+  drawSide([[door - 0.34, foot, 0], [door + 0.34, foot, 0], [door + 0.34, front, floor], [door - 0.34, front, floor]], snowy([168, 126, 84]), 7, true, 0.5);
+};
+const drawCoop = () => {
+  const { x0, x1, y0, y1, z0, z1, top, door, floor } = COOP, middle = (y0 + y1) / 2, s = camera.scale;
+  const front = facing(0, 1) > 0, shut = isCoopShut(), lit = isLit();
+  if (!front) drawRamp();
+  const legs = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(([x, y]) => [x + (x === x0 ? 0.15 : -0.15), y + (y === y0 ? 0.15 : -0.15)]);
+  for (const [x, y] of legs) limb(ctx, [project(x, y, 0), project(x, y, z0 + 0.1)], 0.17 * s, [98, 72, 50]);
+  const wall = (name) => {
+    const y = y1 + 0.02;
+    if (name === "front") {
+      drawSide([[door - 0.42, y, z0], [door + 0.42, y, z0], [door + 0.42, y, 2.3], [door - 0.42, y, 2.3]], COOP_WHITE);
+      const hole = [[door - 0.31, y, floor], [door + 0.31, y, floor], [door + 0.31, y, 2.18], [door - 0.31, y, 2.18]];
+      drawSide(hole, shut ? [142, 100, 66] : lit ? [120, 74, 40] : [48, 30, 26], shut ? 3 : 0, true);
+      if (shut) drawSide([[door - 0.36, y, 1.44], [door + 0.36, y, 1.44], [door + 0.36, y, 1.6], [door - 0.36, y, 1.6]], [74, 54, 42]);
+      // the window, with its wire
+      drawSide([[11.2, y, 1.35], [12.15, y, 1.35], [12.15, y, 2.3], [11.2, y, 2.3]], COOP_WHITE);
+      const glass = [[11.3, y, 1.45], [12.05, y, 1.45], [12.05, y, 2.2], [11.3, y, 2.2]];
+      drawSide(glass, lit ? [255, 206, 120] : [70, 58, 56], 5, true, 0.6);
+    } else if (name !== "back") {
+      const x = name === "left" ? x0 - 0.02 : x1 + 0.02;
+      drawSide([[x, 0, 1.4], [x, 1, 1.4], [x, 1, 2.4], [x, 0, 2.4]], shade(COOP_WHITE, name === "left" ? 1 : 0.8), 3, true);
+    }
+  };
+  drawBox({ x0, x1, y0, y1, z0, z1 }, COOP_RED, 9, { on: wall });
+  for (const [x, n] of [[x0, -1], [x1, 1]])
+    if (facing(n, 0) > 0) drawSide([[x, y0, z1], [x, y1, z1], [x, middle, top], [x, middle, top]], shade(COOP_RED, n < 0 ? 1 : 0.74), 5, true);
+  const over = 0.35, half = (y1 - y0) / 2, drop = ((top - z1) / half) * over;
+  const slope = (side) => {
+    const y = side > 0 ? y1 + over : y0 - over;
+    if (facing(0, side * (top - z1), half) <= 0) return;
+    drawSide([[x0 - over, y, z1 - drop], [x1 + over, y, z1 - drop], [x1 + over, middle, top + 0.05], [x0 - over, middle, top + 0.05]],
+      snowy(shade([112, 84, 66], side > 0 ? 1.1 : 0.9)), 9, true, 0.35);
+  };
+  slope(front ? -1 : 1);
+  slope(front ? 1 : -1);
+  if (front) drawRamp();
+};
+
 const drawBridge = () => {
   drawSide([[15.6, -4.9, 0.3], [21.4, -4.4, 0.3], [21.4, -6.2, 0.3], [15.6, -6.7, 0.3]], snowy([148, 112, 76]), 15, true, 0.45);
   for (const by of [-4.8, -6.4]) limb(ctx, [project(15.6, by, 0.3), project(21.4, by + 0.4, 0.3)], 0.14 * camera.scale, [104, 76, 50]);
@@ -590,11 +634,11 @@ const plantForest = () => {
   const put = (kind, list) => list.forEach(([x, y, size = 1, tall = 2], i) => scenery.push({ x, y, z: 0, tall: tall * size, kind, i, size }));
   put("bamboo", [[22.8, 17.2, 1.05, 8], [37.4, 11.4, 1.1, 8], [24.2, 13.6, 0.9, 8], [-24.5, -10, 0.95, 8], [25.8, -14.6, 1, 8]]);
   put("banana", [[-6.6, -13.2, 1, 6], [-20.4, -11.4, 1, 6], [9.2, -16.6, 1, 6], [37, 5, 1, 6]]);
-  put("papaya", [[10.6, 1.2, 1, 6.5], [12.2, 9.6, 0.9, 6.5], [-24.8, 5, 0.95, 6.5], [24.6, -10, 0.9, 6.5], [-3.2, 19.3, 0.85, 6.5]]);
+  put("papaya", [[13.5, -1.7, 0.9, 6.5], [11.6, 11, 0.9, 6.5], [-24.8, 5, 0.95, 6.5], [24.6, -10, 0.9, 6.5], [-3.2, 19.3, 0.85, 6.5]]);
   put("boulder", [[9.6, -4.4, 1.9], [11.4, -3.2, 1.3], [-9.6, -8.4, 1.4], [-22.6, 5, 1.7], [-23.8, 6.8, 1.2], [13.4, 13.8, 1.5], [24, 1.8, 1.7], [25.6, 3.4, 1.1], [23.6, -8.6, 1.3], [9.8, 17.4, 1.5], [-20.8, 16.8, 1.3], [36, -9, 1.6], [15.4, -17.6, 1.7], [22.4, -17.2, 1.9], [8, -4.2, 0.9]]);
   // the dam and the stones in the water
   put("boulder", [[13.2, 11.6, 0.8], [14.2, 13.2, 0.75], [15.2, 14.6, 0.7], [18.4, 14.9, 0.75], [19.8, 13.6, 0.8], [20.9, 12, 0.75], [22.4, 9.4, 0.8], [14, 3.2, 0.7], [16.9, -9.6, 0.6], [20.4, -1.4, 0.65], [17.6, -14.8, 0.8], [21, -15.2, 0.7], [17, 19.6, 0.7]]);
-  put("bush", [[-5.8, -9.6], [8.4, -12.6, 1.2], [15, -10.6], [-10.4, -13.4], [-17.6, -13], [13.4, 1.6, 0.9], [23.2, 4.8, 1.2], [23.4, 11.4, 1.3], [12.4, 15.8, 1.1], [-7.8, 21, 1], [-22.4, 11, 1.2], [-10.8, 4.6, 0.7], [9.4, 3, 0.8], [36.4, 2.4, 1.2], [30.2, 3.1, 0.7], [-24.2, 0.6, 1.1], [8.8, 20, 1.1], [36.2, 8.4, 1.1], [15.4, -4, 0.7], [22, -7.8, 0.8]]);
+  put("bush", [[-5.8, -9.6], [8.4, -12.6, 1.2], [15, -10.6], [-10.4, -13.4], [-17.6, -13], [13.4, 1.6, 0.9], [23.2, 4.8, 1.2], [23.4, 11.4, 1.3], [12.4, 15.8, 1.1], [-7.8, 21, 1], [-22.4, 11, 1.2], [-10.8, 4.6, 0.7], [13.2, 3.4, 0.8], [36.4, 2.4, 1.2], [30.2, 3.1, 0.7], [-24.2, 0.6, 1.1], [8.8, 20, 1.1], [36.2, 8.4, 1.1], [15.4, -4, 0.7], [22, -7.8, 0.8]]);
   // the dry stone walls around the areas
   PLOTS.forEach((plot, n) => {
     const count = Math.round((plot.rx + plot.ry) * 3.4);

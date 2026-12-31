@@ -44,15 +44,15 @@ const shopItemsD = document.getElementById("shopItems");
 
 let money = 0;
 let meals = FIRST_MEALS;
-let goldBulbs = []; // sizes of the clean golden bulbs, they are also in bulbBox
+let soloBulbs = []; // sizes of the clean solo garlics, they are also in bulbBox
 const owned = new Set();
 
 const owns = (id) => id === "shovel" || owned.has(id);
 
-// The clean bulbs that are not golden, of each size
+// The clean bulbs that are not a solo garlic, of each size
 const plainBox = () => {
   const box = cleanBox();
-  for (const size of goldBulbs) box[size]--;
+  for (const size of soloBulbs) box[size]--;
   return box;
 };
 
@@ -63,32 +63,26 @@ const emptyWallet = () => {
   meals = FIRST_MEALS;
   freshNeeds();
   wearing = "old";
-  goldBulbs = [];
   owned.clear();
+  soloBulbs = [];
   chicks = [];
+  clearFoxes();
   market.goods.fill(null);
 };
 
-const walletData = () => ({ money, meals, needs: needsData(), wearing, chicks: chicks.length, gold: goldBulbs, owned: [...owned] });
+const walletData = () => ({ money, meals, needs: needsData(), wearing, chicks: chicks.length, coop: chicksInside(), solo: soloBulbs, owned: [...owned] });
 
 const loadWallet = (data) => {
   money = Math.max(0, Math.floor(data.money) || 0);
   meals = data.meals ?? FIRST_MEALS;
   freshNeeds(data.needs);
-  chicks = Array.from({ length: clamp(Math.floor(data.chicks) || 0, 0, MOST_CHICKS) }, newChick);
+  chicks = Array.from({ length: clamp(Math.floor(data.chicks) || 0, 0, MOST_CHICKS) }, (_, i) => (i < data.coop ? sleepingChick() : newChick()));
   for (const id of data.owned || []) if (ITEMS.some((item) => item.id === id)) owned.add(id);
   // before there were clothes to buy, everybody had the jacket
   if (!data.wearing) owned.add("jacket");
   wearing = ownOutfits().includes(data.wearing) ? data.wearing : data.wearing ? "old" : "jacket";
-  // before there was a market nobody wrote down which clean ones were golden
   const box = cleanBox();
-  const sizes = data.gold || Array(finds.gold).fill("large");
-  for (const wish of sizes) {
-    const size = box[wish] > 0 ? wish : [...BULB_SIZES].reverse().map(({ id }) => id).find((id) => box[id] > 0);
-    if (!size) break;
-    box[size]--;
-    goldBulbs.push(size);
-  }
+  soloBulbs = (data.solo || []).filter((size) => box[size]-- > 0);
 };
 
 const updateWallet = () => {

@@ -32,16 +32,16 @@ controls.autoRotateSpeed = 1.8;
 const PLACES = {
   studio: {
     dome: 0.4,
-    sky: ["#f4f5f6", "#d3d6d9", "#b4b8bc"], floor: 0x9b9ea1, rough: 0.55, mirror: 0.35, sun: [2.2, 5, 3, 0xffffff, 1.15], exposure: 0.84, ao: 0.62, env: 0.8,
+    sky: ["#f4f5f6", "#d3d6d9", "#b4b8bc"], floor: 0x9b9ea1, mark: 0x55595e, rough: 0.55, mirror: 0.35, sun: [2.2, 5, 3, 0xffffff, 1.15], exposure: 0.84, ao: 0.62, env: 0.8,
     lights: [[0, 6, 0, 9, 2.4, "#ffffff", 9], [0, 4.6, 5.4, 9, 0.7, "#ffffff", 8], [0, 4.6, -5.4, 9, 0.7, "#ffffff", 7], [7, 2.6, 0, 3, 1.6, "#fff6ea", 4], [-7, 2.6, 0, 3, 1.6, "#eaf3ff", 4]],
     dark: [[0, 0.4, 0]],
   },
   night: {
-    sky: ["#05060c", "#10131f", "#0a0c13"], floor: 0x14161c, rough: 0.34, mirror: 0.6, sun: [-2, 6, 2, 0xa9c2ff, 0.7], exposure: 1.1, ao: 0.8, env: 0.9,
+    sky: ["#05060c", "#10131f", "#0a0c13"], floor: 0x14161c, mark: 0x9fb0d8, rough: 0.34, mirror: 0.6, sun: [-2, 6, 2, 0xa9c2ff, 0.7], exposure: 1.1, ao: 0.8, env: 0.9,
     lights: [[0, 5.5, 0, 8, 0.35, "#ffffff", 22], [0, 5.2, 2.6, 8, 0.25, "#cfe0ff", 16], [0, 5.2, -2.6, 8, 0.25, "#cfe0ff", 16], [6, 2.2, 5, 4, 0.5, "#ff2f7e", 14], [-6, 2, 5, 4, 0.5, "#25c8ff", 12], [5, 2.6, -6, 5, 0.6, "#ff9a3c", 10], [-6, 1.8, -5, 4, 0.5, "#8d5bff", 12]],
   },
   sunset: {
-    sky: ["#4a5f96", "#f3a677", "#6c5560"], floor: 0x5c5250, rough: 0.72, mirror: 0.2, sun: [-5, 2.4, 4, 0xffb27a, 3.6], exposure: 0.95, ao: 0.7, env: 1,
+    sky: ["#4a5f96", "#f3a677", "#6c5560"], floor: 0x5c5250, mark: 0xd8c4b0, rough: 0.72, mirror: 0.2, sun: [-5, 2.4, 4, 0xffb27a, 3.6], exposure: 0.95, ao: 0.7, env: 1,
     lights: [[-9, 1.8, 6, 5, 3, "#ffbe85", 14], [0, 8, 0, 12, 6, "#8fa5dc", 1.6], [8, 2, -4, 6, 2, "#8d7fae", 1.5]],
   },
 };
@@ -78,11 +78,39 @@ const mirrorTarget = new THREE.WebGLRenderTarget(4, 4, { colorSpace: THREE.SRGBC
 // tone mapping and sRGB), in place of making a second copy of all of them. The
 // shader of the floor turns the colors back.
 mirrorTarget.isXRRenderTarget = true;
-const floorUniforms = { uMirror: { value: mirrorTarget.texture }, uScreen: { value: new THREE.Vector2(1, 1) }, uPower: { value: 0.4 }, uExposure: { value: 1 } };
+const floorUniforms = { uMirror: { value: mirrorTarget.texture }, uScreen: { value: new THREE.Vector2(1, 1) }, uPower: { value: 0.4 }, uExposure: { value: 1 },
+  // the road that passes: [metres, to the side, how much it is seen, blur], and its lines
+  uRoad: { value: new THREE.Vector4() }, uMark: { value: new THREE.Color() } };
 const floorMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff });
 floorMaterial.onBeforeCompile = (shader) => {
   Object.assign(shader.uniforms, floorUniforms);
+  shader.vertexShader = shader.vertexShader
+    .replace("#include <common>", "#include <common>\nvarying vec2 vFloor;")
+    .replace("#include <begin_vertex>", "#include <begin_vertex>\nvFloor = position.xz;");
   shader.fragmentShader = shader.fragmentShader
+    .replace("#include <common>", `#include <common>
+      varying vec2 vFloor;
+      uniform vec4 uRoad;
+      uniform vec3 uMark;
+      // it repeats each 240 squares, like the metres of the road
+      float dot2(vec2 p) { p = fract(vec2(mod(p.x, 240.), p.y) * vec2(.1031, .1137)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13); }
+      float grain(vec2 p) {
+        vec2 i = floor(p), f = fract(p);
+        f = f * f * (3. - 2. * f);
+        return mix(mix(dot2(i), dot2(i + vec2(1., 0.)), f.x), mix(dot2(i + vec2(0., 1.)), dot2(i + 1.), f.x), f.y);
+      }`)
+    .replace("#include <color_fragment>", `#include <color_fragment>
+      vec2 dots = fwidth(vFloor);
+      if (uRoad.z > 0.) {
+        vec2 p = vFloor + uRoad.xy;
+        // the lines of the lanes, softer when they pass fast
+        float line = 1. - smoothstep(.05, .06 + dots.y, abs(mod(p.y, 3.8) - 1.9));
+        float dash = 1. - smoothstep(1. - uRoad.w, 1.02 + uRoad.w + dots.x, abs(fract(p.x / 4.) - .5) * 4.);
+        // and the asphalt, long in the direction of the car
+        float asphalt = grain(vec2(p.x * 2., p.y * 11.)) * .6 + grain(vec2(p.x, p.y * 3.)) * .4 - .5;
+        diffuseColor.rgb *= 1. + asphalt * .42 * uRoad.z * clamp(1.4 - dots.y * 9., 0., 1.);
+        diffuseColor.rgb = mix(diffuseColor.rgb, uMark, line * dash * uRoad.z * .85 * clamp(.12 / dots.y, 0., 1.));
+      }`)
     .replace("#include <common>", "#include <common>\nuniform sampler2D uMirror; uniform vec2 uScreen; uniform float uPower, uExposure;\nvec4 look(vec2 at, float i) { float t = i * 2.4; float r = sqrt(i + .5) * .0016; return texture2D(uMirror, at + vec2(cos(t) * r, sin(t) * r * 1.6)); }")
     .replace("#include <opaque_fragment>", `
       vec2 at = gl_FragCoord.xy / uScreen;
@@ -185,6 +213,7 @@ const setPlace = (id) => {
   for (const [k, v] of Object.entries({ a, b, c })) skyMaterial.uniforms[k].value.set(v);
   scene.fog = new THREE.Fog(b, 9, 30);
   floorMaterial.color.set(p.floor);
+  floorUniforms.uMark.value.set(p.mark);
   floorMaterial.roughness = p.rough;
   sun.position.set(...p.sun.slice(0, 3)).normalize().multiplyScalar(8);
   sun.color.set(p.sun[3]);
@@ -657,8 +686,10 @@ const applyLights = () => {
   mats.halo.emissiveIntensity = Math.max(k, b.drl !== "none" ? 0.8 : 0) * 3;
   mats.strip.emissiveIntensity = 3.2;
   mats.fogbulb.emissiveIntensity = b.fogs ? k * 4 : 0;
-  mats.lensRed.emissiveIntensity = k * (b.tails === "smoked" ? 1.1 : 1.6);
-  mats.lensDark.emissiveIntensity = k * 0.8;
+  // the car slows down
+  const stop = clamp(-road.push / 3);
+  mats.lensRed.emissiveIntensity = Math.max(k, stop * 1.7) * (b.tails === "smoked" ? 1.1 : 1.6);
+  mats.lensDark.emissiveIntensity = Math.max(k, stop * 1.7) * 0.8;
   // turning: the lamps of that side fill from the middle to the outside, in amber
   const turn = blink > 0 ? (blink % 0.9) / 0.9 : -1;
   SEQUENCE.forEach((m, i) => {
@@ -688,7 +719,45 @@ const settle = () => {
 
 /* ---------- Movement ---------- */
 
-const flags = { spin: false };
+const flags = { spin: false, drive: false };
+
+/* ---------- Driving without leaving its place ---------- */
+
+// The car stays in the middle and the road passes under it
+//   speed in metres for each second, push: how much it changes, turn: of the wheels
+const road = { speed: 0, push: 0, turn: 0, time: 0 };
+const CRUISE = 9;
+const driveCar = (on) => {
+  flags.drive = on;
+  if (on && current.b.flame !== "none") fireExhaust();
+  wake();
+};
+const parkCar = () => {
+  flags.drive = false;
+  Object.assign(road, { speed: 0, push: 0, time: 0 });
+  floorUniforms.uRoad.value.set(0, 0, 0, 0);
+};
+const roll = (dt) => {
+  if (!dt || (!flags.drive && !road.speed && !road.push)) return;
+  const old = road.speed;
+  // it goes out strong and arrives softly to its speed
+  const want = flags.drive ? 4 * Math.min(1, (CRUISE - old) / 2.5 + 0.03) : -5.5 * Math.min(1, old / 1.5 + 0.12);
+  road.speed = clamp(old + want * dt, 0, CRUISE);
+  road.push = mix((road.speed - old) / dt, road.push, Math.exp(-dt * 6));
+  if (!flags.drive && !road.speed && Math.abs(road.push) < 0.03) {
+    road.push = 0;
+    // the spinners go on when the car stops
+    if (current.b.spinner !== "none") turnStars();
+  }
+  const k = road.speed / CRUISE;
+  road.time += dt * k;
+  // with few frames a wheel would look like it goes back
+  road.turn = (road.turn + Math.min(0.5, (road.speed * dt) / current.wheelR)) % (Math.PI * 2);
+  const u = floorUniforms.uRoad.value;
+  u.set((u.x + road.speed * dt) % 240, 0.35 * (1 - Math.cos(road.time * 0.55)), ease(0, 0.3, k), 0.35 * k);
+  applyLights();
+  wake(50);
+};
 // The padlock: the camera stays where it is
 let locked = false;
 const setLock = (on) => {
@@ -750,12 +819,19 @@ const step = (dt) => {
   }
   const drop = go("drop", current.dropWant ?? 0, 4);
   current.dropNow = drop;
-  car.position.y = -drop;
-  car.rotation.z = -b.rake * 0.0045;
-  const steer = go("steer", wanted.steer, 5);
+  roll(dt);
+  // the springs: the bumps of the road, the nose up when it goes faster and down when it
+  // slows, and a bit to the outside in the turns
+  const k = road.speed / CRUISE;
+  const t = road.time;
+  car.position.y = -drop + k * (0.0035 * Math.sin(t * 9.1) + 0.0025 * Math.sin(t * 14.3 + 1));
+  car.rotation.z = -b.rake * 0.0045 + road.push * 0.0032 + k * 0.0011 * Math.sin(t * 11.7 + 2);
+  car.rotation.x = k * (0.006 * Math.sin(t * 0.55) + 0.0014 * Math.sin(t * 8.3));
+  const steer = go("steer", wanted.steer, 5) + k * 0.09 * Math.sin(t * 0.55);
   for (const w of current.wheels) {
     const { rear, s } = w.userData;
     w.rotation.set((s * -b.camber * Math.PI) / 180, rear ? 0 : steer * 0.5, 0, "YXZ");
+    w.children[0].rotation.z = -s * road.turn;
   }
   go("lights", wanted.lights, 9);
   if (blink > 0) {
@@ -808,8 +884,6 @@ const step = (dt) => {
 // Views: [direction (0 = front, 90 = right side), height in degrees, distance, target]
 const lookFrom = (degrees, up, distance, target = [0, 0.55, 0], quick = false, fov = 30) => {
   if (locked) return;
-  const narrow = camera.aspect < 1.25 ? Math.min(2, 1.25 / camera.aspect) : 1;
-  const l = distance * (distance > 3 ? narrow : distance > 1.5 ? Math.sqrt(narrow) : 1);
   const el = (up * Math.PI) / 180;
   let a = (degrees * Math.PI) / 180;
   const d = camera.position.clone().sub(controls.target);
@@ -818,7 +892,7 @@ const lookFrom = (degrees, up, distance, target = [0, 0.55, 0], quick = false, f
   while (a - now < -Math.PI) a += Math.PI * 2;
   Object.assign(turnTo, {
     active: true, t: quick ? 1 : 0, fov0: camera.fov, fov, from: controls.target.clone(), to: V(...target),
-    start: [Math.hypot(d.x, d.z), now, d.y], end: [Math.cos(el) * l, a, Math.sin(el) * l],
+    start: [Math.hypot(d.x, d.z), now, d.y], end: [Math.cos(el) * distance, a, Math.sin(el) * distance],
   });
   wake(quick ? 60 : 1200);
 };
@@ -888,6 +962,8 @@ const resize = () => {
   renderer.setPixelRatio(ratio);
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
+  // in a narrow screen it sees more above and below, for the car to fit from side to side
+  camera.zoom = Math.min(1, camera.aspect / 1.32);
   camera.updateProjectionMatrix();
   mirrorTarget.setSize(Math.round((w * ratio) / 2), Math.round((h * ratio) / 2));
   floorUniforms.uScreen.value.set(w * ratio, h * ratio);

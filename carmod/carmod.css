@@ -322,6 +322,18 @@ body.tuning .back-home {
   background: var(--red);
 }
 
+/* full screen: the car and its buttons, without the parts */
+#garage.full {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+.full #sections,
+.full #side,
+.full .out,
+#garage:not(.full) .in {
+  display: none;
+}
+
 /* the padlock is open until it is pressed */
 #btn-lock[aria-pressed="false"] .shackle {
   transform: translate(0, -2px) rotate(-14deg);
@@ -834,7 +846,7 @@ input[type="search"] {
     left: 8px;
     right: 8px;
     display: grid;
-    grid-template-columns: repeat(7, 1fr);
+    grid-template-columns: repeat(8, 1fr);
   }
 
   #tools button {
@@ -929,13 +941,13 @@ input[type="search"] {
 /* on its side there is room for the name and the tools in one line */
 @media (min-width: 720px) and (max-width: 960px) and (orientation: landscape), (min-width: 720px) and (max-height: 520px) {
   #title {
-    right: 270px;
+    right: 304px;
   }
 
   #tools {
     top: 8px;
     left: auto;
-    grid-template-columns: repeat(7, 36px);
+    grid-template-columns: repeat(8, 36px);
   }
 
   #tools button {

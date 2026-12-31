@@ -404,6 +404,7 @@ const BUILDINGS = [
   { at: [1.7, -12.8], box: [-4.2, 7.6, -17.8, -8, 8.6], draw: drawHouse, look: isLit, fades: true },
   { at: [-13.5, -13], box: [-16.1, -10.9, -15.2, -11.3, 3.7], draw: drawShed, fades: true },
   { at: [12, -13], box: [10.4, 13.8, -14.9, -11.2, 5], draw: drawOuthouse, fades: true },
+  { at: [11, 1.6], box: [9, 13, -1.1, 3.5, 4], draw: drawCoop, look: () => `${isLit()} ${isCoopShut()}`, fades: true },
   { at: [18.5, -7], box: [15.4, 21.6, -6.9, -4.2, 0.5], draw: drawBridge },
   { at: SIGN, box: [SIGN[0] - 1.8, SIGN[0] + 1.8, SIGN[1] - 1.8, SIGN[1] + 1.8, 3.2], draw: drawSign },
   ...scenery.filter((t) => t.kind === "banana").map((t) => ({
@@ -495,7 +496,7 @@ const updateBuildingShadows = () => {
   const [sx, sy] = daytime.shadow;
   for (const { b, s } of bananaShades) s.position.set(b.t.x + 2 * sx, b.t.y + 2 * sy);
   buildingShade.clear();
-  for (const { x0, x1, y0, y1, z } of [{ ...HOUSE, z: 5.4 }, { x0: -15.6, x1: -11.4, y0: -14.8, y1: -12, z: 2.8 }, { x0: 10.9, x1: 13.3, y0: -14.4, y1: -11.8, z: 4 }]) {
+  for (const { x0, x1, y0, y1, z } of [{ ...HOUSE, z: 5.4 }, { x0: -15.6, x1: -11.4, y0: -14.8, y1: -12, z: 2.8 }, { x0: 10.9, x1: 13.3, y0: -14.4, y1: -11.8, z: 4 }, { x0: 9.4, x1: 12.6, y0: -0.6, y1: 1.6, z: 3 }]) {
     const corners = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], high = ([x, y]) => [x + z * sx, y + z * sy];
     // where its top goes, and what is between it and the walls
     buildingShade.poly(corners.flat()).fill(DARK).poly(corners.flatMap(high)).fill(DARK);
@@ -599,17 +600,45 @@ const updateChickNodes = () => {
   const size = CHICK_TALL / CHICK_H, mode = size * camera.scale * dpr > 1 ? "nearest" : "linear";
   for (const { source } of Object.values(chickTextures)) if (source.scaleMode !== mode) source.scaleMode = mode;
   for (const chick of chicks) {
+    if (chick.home === "in") continue;
     const s = chickPool.next(), texture = chickTextures[chickFrame(chick)];
     if (s.texture !== texture) s.texture = texture;
     s.scale.set(size * chick.side, size);
-    s.position.set(...unitAt(chick.x, chick.y));
-    setOrder(s, depthOf(chick.x, chick.y) + 0.02);
+    const [x, y] = unitAt(chick.x, chick.y, chick.z);
+    // in the mouth of a fox it hangs in front of it
+    const fox = chick.caught && foxes.find((o) => o.food === chick);
+    s.position.set(x + (fox ? fox.side * FOX_LONG * 0.46 : 0), y - (fox ? 0.12 : 0));
+    s.rotation = fox ? fox.side * 0.5 : 0;
+    setOrder(s, depthOf(chick.x, chick.y) + (chick.z ? 0.2 : 0.02));
     const shade = chickShades.next();
     shade.position.set(chick.x + 0.2 * daytime.shadow[0], chick.y + 0.2 * daytime.shadow[1]);
     setSize(shade, 0.6);
   }
   chickPool.done();
   chickShades.done();
+};
+
+const foxTextures = Object.fromEntries(Object.entries(foxPictures).map(([name, image]) => [name, textureOf(image)]));
+const foxPool = poolOf(standingL, foxTextures.far, { anchor: { x: 0.5, y: 1 } });
+const foxShades = poolOf(shadeL, CIRCLE, { tint: DARK });
+const FOX_LONG = (FOX_TALL * FOX_W) / FOX_H;
+const updateFoxNodes = () => {
+  const size = FOX_TALL / FOX_H, mode = size * camera.scale * dpr > 1 ? "nearest" : "linear";
+  for (const { source } of Object.values(foxTextures)) if (source.scaleMode !== mode) source.scaleMode = mode;
+  for (const fox of foxes) {
+    const s = foxPool.next(), texture = foxTextures[foxFrame(fox)];
+    if (s.texture !== texture) s.texture = texture;
+    s.scale.set(size * fox.side, size);
+    s.position.set(...unitAt(fox.x, fox.y));
+    // it comes out of the dark between the trees
+    s.alpha = clamp(Math.hypot(fox.x - fox.den[0], fox.y - fox.den[1]) / 2.5);
+    setOrder(s, depthOf(fox.x, fox.y) + 0.01);
+    const shade = foxShades.next();
+    shade.position.set(fox.x + 0.3 * daytime.shadow[0], fox.y + 0.3 * daytime.shadow[1]);
+    setSize(shade, 1.7, 0.7);
+  }
+  foxPool.done();
+  foxShades.done();
 };
 
 const coverNodes = new Map(); // cover: { sprite, shade }
@@ -804,7 +833,7 @@ const newHalo = (color, r) => {
   if (r) setSize(s, r * 2);
   return s;
 };
-const lamps = [...LIGHTS.map((at) => [at, 1.9, [255, 190, 96], 0.65]), [[-0.4, HOUSE.y1, 3], 2.6, [255, 170, 80], 0.5], [[1.5, -8.4, 0], 6.5, [255, 160, 80], 0.2]]
+const lamps = [...LIGHTS.map((at) => [at, 1.9, [255, 190, 96], 0.65]), [[-0.4, HOUSE.y1, 3], 2.6, [255, 170, 80], 0.5], [[1.5, -8.4, 0], 6.5, [255, 160, 80], 0.2], [[11.7, 1.7, 1.85], 1.5, [255, 176, 84], 0.45]]
   .map(([at, r, color, alpha]) => ({ at, alpha, sprite: newHalo(color, r) }));
 const fireflies = Array.from({ length: 26 }, () => newHalo([206, 255, 130]));
 const updateLights = (time) => {
@@ -856,6 +885,37 @@ const letterPools = BULB_SIZES.map(({ letter, color }) => poolOf(tagsL, paintedT
   c.textBaseline = "middle";
   c.fillText(letter, 12, 12.5);
 })));
+
+// Over the chicks that are still outside when it gets dark, and over the foxes
+const MARK_PX = 44;
+const markPool = (letter, color) => poolOf(tagsL, paintedTexture(MARK_PX, MARK_PX, (c) => {
+  c.scale(MARK_PX / 22, MARK_PX / 22);
+  c.beginPath();
+  c.moveTo(6, 13);
+  c.lineTo(11, 21);
+  c.lineTo(16, 13);
+  c.fillStyle = "rgba(20, 14, 10, 0.85)";
+  c.fill();
+  oval(c, 11, 9, 9, 9, "rgba(20, 14, 10, 0.85)");
+  oval(c, 11, 9, 7.6, 7.6, color);
+  c.fillStyle = "#20140c";
+  c.font = "bold 11px sans-serif";
+  c.textAlign = "center";
+  c.textBaseline = "middle";
+  c.fillText(letter, 11, 9.6);
+}), { anchor: { x: 0.5, y: 1 } });
+const chickMarks = markPool("z", "#ffd94a"), foxMarks = markPool("!", "#ff7a5c");
+const updateMarks = () => {
+  const mark = (pool, at, high, i) => {
+    const s = pool.next(), [x, y] = project(at.x, at.y, high);
+    s.position.set(x, y - (calm.matches ? 0 : Math.abs(Math.sin(time * 4 + i)) * 5));
+    setSize(s, 22);
+  };
+  if (isEvening()) chicks.forEach((chick, i) => isOutside(chick) && !chick.caught && mark(chickMarks, chick, 1, i));
+  foxes.forEach((fox, i) => !fox.scared && mark(foxMarks, fox, 1.5, i));
+  chickMarks.done();
+  foxMarks.done();
+};
 
 // What each area is, when the whole farm is seen
 const plotTags = PLOTS.map((plot, i) => ({ plot, i, key: "", picture: newPicture(), sprite: newSprite(tagsL, PIXI.Texture.EMPTY) }));
@@ -945,6 +1005,7 @@ const drawFarm = (plants, time) => {
   updatePlants(plants, time);
   updateFarmerNode();
   updateChickNodes();
+  updateFoxNodes();
   updateCovers();
   updateSmallThings();
   updateHoles();
@@ -953,6 +1014,7 @@ const drawFarm = (plants, time) => {
   updateSky(time);
   updateLights(time);
   updateTags(plants);
+  updateMarks();
   shadowsL.visible = daytime.shadowDark > 0.01;
   shadowsF.alpha = 0.32 * daytime.shadowDark;
   farmRenderer.render({ container: farm });

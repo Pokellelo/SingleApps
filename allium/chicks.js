@@ -10,7 +10,8 @@ const CHICK_TALL = 0.8; // units
 // The bridge: where they get on it and off, at both sides of the stream
 const BRIDGE = { y: -5.5, left: 14.6, right: 22.4, middle: 18.5 };
 
-let chicks = []; // { x, y, to, wait, phase, side, peck, prey }
+// home: "" outside, "run" to the coop, "up" the ramp, "in", "down" again. See coop.js
+let chicks = []; // { x, y, z, to, wait, phase, side, peck, prey, home, climb, caught }
 
 /* ---------- Pictures ---------- */
 
@@ -48,27 +49,31 @@ const CHICK_FRAMES = {
 };
 
 const CHICK_W = 16, CHICK_H = 15;
-const chickPictures = Object.fromEntries(Object.entries(CHICK_FRAMES).map(([name, rows]) => {
+// A picture of each frame, where a letter is a px of that color
+const letterPictures = (frames, colors) => Object.fromEntries(Object.entries(frames).map(([name, rows]) => {
   const image = document.createElement("canvas");
-  image.width = CHICK_W;
-  image.height = CHICK_H;
+  image.width = rows[0].length;
+  image.height = rows.length;
   const c = image.getContext("2d");
   rows.forEach((row, y) => [...row].forEach((letter, x) => {
     if (letter === ".") return;
-    c.fillStyle = css(CHICK_COLORS[letter]);
+    c.fillStyle = css(colors[letter]);
     c.fillRect(x, y, 1, 1);
   }));
   return [name, image];
 }));
+const chickPictures = letterPictures(CHICK_FRAMES, CHICK_COLORS);
 
 const chickFrame = (chick) => {
   if (chick.peck > 0) return chick.peck % 0.35 > 0.15 ? "peck" : "stand";
-  return chick.to && Math.sin(chick.phase) > 0 ? "step" : "stand";
+  return (chick.to || chick.home || chick.caught) && Math.sin(chick.phase) > 0 ? "step" : "stand";
 };
 
 /* ---------- On the farm ---------- */
 
-const newChick = () => ({ x: -4 + Math.random() * 6, y: -6.4 + Math.random(), to: null, wait: Math.random(), phase: Math.random() * 6, side: 1, peck: 0, prey: null });
+const newChick = () => ({ x: -4 + Math.random() * 6, y: -6.4 + Math.random(), z: 0, to: null, wait: Math.random(), phase: Math.random() * 6, side: 1, peck: 0, prey: null, home: "", climb: 0, caught: false });
+// After loading, for the ones that were in the coop
+const sleepingChick = () => ({ ...newChick(), x: COOP.door, y: COOP.front, z: COOP.floor, home: "in", climb: 1 });
 
 // Not over the water: first to the bridge
 const chickWay = (chick, x) => {
@@ -114,6 +119,7 @@ const eatPest = (chick) => {
 };
 
 const updateChick = (chick, i, dt) => {
+  if (chick.home || chick.caught) return;
   // two for the same one only when there is nothing else
   const isShared = chicks.some((o, k) => k < i && o.prey && o.prey === chick.prey);
   if (!chick.prey || isShared || !pests.includes(chick.prey) || !isPrey(chick.prey)) {

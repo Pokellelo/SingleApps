@@ -294,6 +294,7 @@ const tapFarm = (x, y) => {
   const near = (at, by) => Math.hypot(x - at[0], y - at[1]) < by * camera.scale;
   const isHouse = near(project((HOUSE.x0 + HOUSE.x1) / 2, HOUSE.y1, 2.8), 4.4);
   const isSign = near(project(...SIGN, 2.4), 2);
+  if (tapCoop(x, y)) return;
   if (isFarmSeen()) {
     if (plot >= 0) selectPlot(plot);
     else if (isHouse) setView("house");
@@ -588,6 +589,7 @@ const updateHint = () => {
   setText(pestsD, alive.length ? `🐛 ${alive.length}` : "");
   let hint = "";
   if (player) hint = povHint();
+  else if (view === "aerial" && coopHint()) hint = coopHint();
   else if (isExhausted() && view !== "house" && view !== "shops") hint = "No energy left: go home and rest";
   else if (view === "clean") hint = tableHint();
   else if (SCENES[view]) hint = SCENES[view].hint();
@@ -741,7 +743,9 @@ const load = () => {
       const dirty = data.dirty || BULB_SIZES.flatMap(({ id, from }) =>
         Array.from({ length: bulbBox[id] }, () => makeDirty(Math.max(2.8, from + 0.4))));
       // the ones from before the rare finds get their chance too
-      dirtyBulbs = dirty.map((b) => (b.find === undefined ? { ...b, find: hideFind(), found: false } : b));
+      dirtyBulbs = dirty.map((b) => (b.find === undefined ? { ...b, find: hideFind(b.cm), found: false } : b));
+      // something that is not hidden anymore
+      for (const b of dirtyBulbs) if (b.find && !FINDS.some(({ id }) => id === b.find)) Object.assign(b, { find: null, found: false });
       combo.best = data.best || 0;
       for (const { id } of FINDS) finds[id] = (data.finds && data.finds[id]) || 0;
       if (data.clock >= 0 && data.clock <= 1) daytime.clock = data.clock;
@@ -800,6 +804,7 @@ const frame = (now) => {
     updateRain(dt);
     updateDay(dt);
     updateCalendar();
+    updateCoop(dt); // the foxes do not sleep
     for (const p of [...plants]) growPlant(p, dt);
   }
   spreadPlants(dt);

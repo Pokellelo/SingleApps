@@ -65,10 +65,10 @@ const cleanTotal = () => bulbTotal() - dirtyBulbs.length;
 
 const plantBulb = (x, y, plot) => {
   const at = { x, y };
-  const box = plainBox(); // the golden ones are to sell
+  const box = plainBox(); // the solo garlics are to sell
   const size = BULB_SIZES.find(({ id }) => box[id] > 0);
   if (!isOpen(plot)) floatAt(at, "Clear this area first");
-  else if (!size) floatAt(at, "No clean bulbs");
+  else if (!size) floatAt(at, soloBulbs.length ? "Sell the solo garlic, do not plant it" : "No clean bulbs");
   else if (!hasRoom(plot)) floatAt(at, "This area is full");
   else if (canWork(at)) {
     tire("plant");

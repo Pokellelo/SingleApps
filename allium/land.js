@@ -2,7 +2,7 @@
 // with weeds, wood (logs and old stumps) and rocks, and each of those needs its
 // own tool. Here is also the farmer, who walks to where the work is.
 
-const PLOT_ROOM = 18; // plants in each area
+const PLOT_ROOM = 50; // plants in each area
 const PLOT_POWER = 3.2; // 2 would be an ellipse, more is closer to a rectangle
 const FARM = { x: 6.5, y: 0, rx: 33, ry: 21 };
 // what covers each one: weeds, wood, rocks. A new area goes at the end, see OLD_AREAS

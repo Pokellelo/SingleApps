@@ -112,6 +112,8 @@ const SOUNDS = {
     playTone(110, now, 0.09, 0.4, 0.7);
   },
   peep: (now) => [0, 0.13].forEach((wait) => playTone(2500, now + wait, 0.08, 0.12, 1.35, "triangle")),
+  // a fox
+  yip: (now) => [0, 0.16, 0.3].forEach((wait) => playTone(720, now + wait, 0.13, 0.16, 0.55, "sawtooth")),
   coins: (now) => [0, 0.07, 0.13].forEach((wait, i) => playTone(1700 + i * 420, now + wait, 0.22, 0.1, 1, "triangle")),
   // a step is done
   done: (now) => [5, 7, 9].forEach((step, i) => playNote(step, now + 0.12 + i * 0.08, 0.26)),
@@ -121,7 +123,7 @@ const SOUNDS = {
     for (const step of [5, 8, 12]) playTone(pitchOf(step), now + 0.5, 1.3, 0.08);
   },
   // the rare finds, see finds.js
-  gold: (now) => {
+  solo: (now) => {
     for (let i = 0; i < 9; i++) playNote(5 + i, now + 0.05 + i * 0.055, 0.2);
     for (const step of [10, 12, 14]) playTone(pitchOf(step), now + 0.55, 1.6, 0.07);
   },

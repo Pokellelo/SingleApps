@@ -102,6 +102,7 @@ const openCar = (id) => {
   $("brand").textContent = `${c.brand} · ${c.year}`;
   $("model").textContent = c.name;
   for (const k of Object.keys(moving)) delete moving[k];
+  parkCar();
   Object.assign(wanted, { doors: 0, hood: 0, trunk: 0, roof: 0, pops: 0, active: 0, steer: 0, lights: place === "night" ? 1 : 0 });
   newPace();
   resize();
@@ -118,6 +119,7 @@ const openCar = (id) => {
 };
 
 const closeCar = () => {
+  fullScreen(false);
   arrows.clear();
   paused = true;
   lock(false);
@@ -229,13 +231,13 @@ const drawMoves = () => {
   const roofMoves = !c.open && build.roof !== "stock";
   const list = [
     ["doors", ["Doors", "Puertas"], true], ["hood", ["Hood", "Cofre"], true], ["trunk", ["Trunk", "Cajuela"], true],
-    ["roof", ["Sunroof", "Quemacocos"], roofMoves], ["lights", ["Lights", "Luces"], true], ["pops", ["Pop-ups", "Faros abatibles"], info.pops.length > 0],
+    ["roof", ["Sunroof", "Quemacocos"], roofMoves], ["lights", ["Lights", "Luces"], true], ["drive", ["Drive", "Manejar"], true], ["pops", ["Pop-ups", "Faros abatibles"], info.pops.length > 0],
     ["active", ["Raise wing", "Subir alerón"], build.wing === "active"], ["steer", ["Steer", "Girar llantas"], true],
   ];
   $("moves").replaceChildren(
     ...list.filter((m) => m[2]).map(([id, name]) => {
       const e = make("button", { textContent: say(name), onclick: () => toggle(id) });
-      e.setAttribute("aria-pressed", wanted[id] > 0);
+      e.setAttribute("aria-pressed", id === "drive" ? flags.drive : wanted[id] > 0);
       return e;
     }),
     ...(build.spinner === "none" ? [] : [make("button", { textContent: say(["Spinners", "Spinners"]), onclick: turnStars })]),
@@ -249,7 +251,15 @@ const drawMoves = () => {
   );
 };
 
+const OPENS = ["doors", "hood", "trunk"];
 const toggle = (id, on = !(wanted[id] > 0)) => {
+  if (id === "drive") {
+    driveCar(!flags.drive);
+    if (flags.drive) for (const k of OPENS) wanted[k] = 0;
+    return drawMoves();
+  }
+  // nobody drives with the doors open
+  if (on && OPENS.includes(id)) driveCar(false);
   wanted[id] = on ? 1 : 0;
   // pop-up lamps go up with the lights
   if (id === "lights" && current.info.pops.length) wanted.pops = wanted.lights;
@@ -274,7 +284,8 @@ const drawViews = () => $("views").replaceChildren(...VIEWS.map(([name, v]) => m
 const uncover = (s) => {
   const engine = CARS[carId].engineAt === "rear" ? "trunk" : "hood";
   const open = s.show === "engine" ? engine : s.show;
-  for (const k of ["doors", "hood", "trunk"]) wanted[k] = k === open ? 1 : 0;
+  if (OPENS.includes(open)) driveCar(false);
+  for (const k of OPENS) wanted[k] = k === open ? 1 : 0;
   if (open === "lights") toggle("lights", true);
   look(s.look, true);
 };
@@ -580,6 +591,22 @@ $("btn-place").onclick = () => {
 };
 $("btn-cars").onclick = closeCar;
 $("btn-lock").onclick = () => lock(!locked);
+
+// Only the car and its buttons. Also without the bars of the browser, if it lets (the
+// iPhone does not)
+const fullScreen = (on) => {
+  if ($("garage").classList.contains("full") === on) return;
+  $("garage").classList.toggle("full", on);
+  $("btn-full").setAttribute("aria-pressed", on);
+  if (on) document.documentElement.requestFullscreen?.({ navigationUI: "hide" })?.catch(() => {});
+  else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  resize();
+  wake();
+};
+$("btn-full").onclick = () => fullScreen(!$("garage").classList.contains("full"));
+// out with the gesture to go back, or with Escape
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) fullScreen(false); });
+addEventListener("keydown", (e) => { if (e.key === "Escape") fullScreen(false); });
 addEventListener("keydown", (e) => {
   if (!e.key.startsWith("Arrow") || document.body.className !== "tuning" || e.ctrlKey || e.metaKey || e.altKey) return;
   // the sliders and the texts use the arrows too

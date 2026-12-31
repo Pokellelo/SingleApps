@@ -1,8 +1,9 @@
-// Rare things that some dug up bulbs hide: a worm in the dirt, and a golden or
-// a twin bulb under the peel. Each one shows itself a little before it is found.
+// Rare things that some dug up bulbs hide: a worm in the dirt, or a twin
+// bulb or a solo garlic under the peel. Solo garlic is real: the bulb is one round
+// clove, and people pay a lot for it. It is never a big one. The worm shows itself a little before it is found.
 
 const FINDS = [
-  { id: "gold", chance: 0.05, word: "🌟 A golden bulb!" },
+  { id: "solo", chance: 0.07, under: 5.5, word: "🧄 Solo garlic! Only one clove" }, // under: cm
   { id: "twin", chance: 0.08, word: "Twin bulbs! Two in one" },
   { id: "worm", chance: 0.12, word: "A worm! It feeds your garden" },
 ];
@@ -16,9 +17,9 @@ let finds = noFinds(); // how many of each, since the beginning
 let worms = []; // { from, to, turn, age } on the stone, in px
 
 // What a new dirty bulb hides, mostly nothing
-const hideFind = () => {
+const hideFind = (cm) => {
   let roll = Math.random();
-  for (const { id, chance } of FINDS) if ((roll -= chance) < 0) return id;
+  for (const { id, chance, under = 99 } of FINDS) if (cm < under && (roll -= chance) < 0) return id;
   return null;
 };
 
@@ -29,7 +30,7 @@ const showFind = (bulb) => {
   const { middle: [x, y], radius } = tableLayout();
   floatText(x, y - radius * 1.15, word);
   playSound(id);
-  if (id !== "worm") addSparks(x, y, 18, id === "gold" ? ["#ffd447", "#fff3b0", "#ffb300"] : ["#ffffff", "#ffe9c2"], true);
+  if (id !== "worm") addSparks(x, y, 18, ["#ffffff", id === "solo" ? "#e3b9dc" : "#ffe9c2"], true);
   save();
 };
 
@@ -109,28 +110,48 @@ const drawTwins = () => {
   }
 };
 
-// What is under the peel of the bulb in the middle
-const drawInside = (bulb, time) => {
-  if (bulb.find === "twin" && bulb.found) {
-    drawTwins();
-    return;
+// One smooth round clove with a short tip and purple stripes
+const drawSolo = () => {
+  const side = (way) => {
+    ctx.bezierCurveTo(way * 0.16, -0.86, way * 0.92, -0.72, way * 0.92, 0.06);
+    ctx.bezierCurveTo(way * 0.92, 0.62, way * 0.5, BULB_BOTTOM, 0, BULB_BOTTOM);
+  };
+  ctx.beginPath();
+  for (const way of [1, -1]) {
+    ctx.moveTo(0, -1.12);
+    side(way);
   }
-  const gold = bulb.find === "gold";
-  drawCleanBulb(gold);
-  if (!gold) return;
-  for (let i = 0; i < 4; i++) {
-    const y = [-0.45, 0.1, 0.5, -0.1][i];
-    const blink = Math.max(0, Math.sin(time * 2.1 + i * 1.7));
-    drawStar([0.12, -0.6, 0.35, 0.62][i] * widthAt(y), y, 0.13 * blink, "#fffbe0");
+  ctx.fillStyle = roundColor([255, 249, 238], [214, 176, 172]);
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  ctx.lineCap = "round";
+  for (const [across, from, to] of [[-0.78, 0.5, -0.5], [-0.46, 0.72, -0.2], [-0.14, 0.76, -0.66], [0.2, 0.74, -0.3], [0.5, 0.68, -0.72], [0.8, 0.46, -0.36]]) {
+    ctx.beginPath();
+    ctx.moveTo(across * 0.72, from);
+    ctx.quadraticCurveTo(across * 1.24, 0, across * Math.min(1, 0.25 + 0.7 * (1 + to)), to);
+    ctx.strokeStyle = "rgba(158, 84, 142, 0.42)";
+    ctx.lineWidth = 0.055;
+    ctx.stroke();
   }
+  ctx.restore();
+  ctx.beginPath();
+  for (const way of [1, -1]) {
+    ctx.moveTo(0, -1.12);
+    side(way);
+  }
+  ctx.strokeStyle = "rgba(112, 66, 84, 0.65)";
+  ctx.lineWidth = 0.025;
+  ctx.stroke();
+  oval(ctx, -0.42, -0.2, 0.11, 0.28, "rgba(255, 255, 255, 0.8)", 0.3);
+  oval(ctx, 0, BULB_BOTTOM - 0.04, 0.24, 0.06, "#b98d5c");
 };
 
-// Something shines between the pieces of a peel that has gold under it
-const drawGleam = ({ peel }, bulb, time) => {
-  if (bulb.find !== "gold" || bulb.found || !bulb.washed) return;
-  const piece = peel.findLast((p) => !p.done && p.from > -1.5);
-  const blink = Math.max(0, Math.sin(time * 1.9)) ** 6;
-  if (piece) drawStar(Math.sin(piece.from) * widthAt(-0.15), -0.15, 0.16 * blink, "#ffe27a");
+// What is under the peel of the bulb in the middle
+const drawInside = (bulb) => {
+  if (bulb.find === "twin" && bulb.found) drawTwins();
+  else if (bulb.find === "solo" && bulb.found) drawSolo();
+  else drawCleanBulb();
 };
 
 // A wooden board on a stick, like the sign of the market
@@ -164,9 +185,9 @@ const drawBoard = ([x, y], size, turn, title, draw) => {
 };
 
 const FIND_ICONS = {
-  gold: () => {
-    ctx.scale(7.5, 7.5);
-    drawCleanBulb(true);
+  solo: () => {
+    ctx.scale(8, 8);
+    drawSolo();
   },
   twin: () => {
     ctx.scale(8.5, 8.5);
@@ -190,7 +211,7 @@ const drawSigns = ({ signs: [left, right], signSize }) => {
   drawBoard(right, signSize, 0.025, "Rare finds", () => {
     FINDS.forEach(({ id }, i) => {
       ctx.save();
-      ctx.translate((i - 1) * 28, 2);
+      ctx.translate((i - (FINDS.length - 1) / 2) * 28, 2);
       ctx.save();
       ctx.globalAlpha = finds[id] ? 1 : 0.22; // still to be found
       FIND_ICONS[id]();

@@ -4,7 +4,7 @@
 
 // What a bulb of each size is worth on a normal day
 const PRICES = { small: 2, medium: 5, large: 9, giant: 16 };
-const GOLD_PRICE = 8; // times more
+const SOLO_PRICE = 40; // a solo garlic of any size, see finds.js
 const WANTED_PRICE = 1.5; // the size that everybody wants that day
 const ROWS = 3, COLUMNS = 5; // of bulbs on the sheet
 const MOST_BUYERS = 3; // at the same time
@@ -13,7 +13,7 @@ const HURRY_SECONDS = 24; // until a buyer who waits for an answer leaves
 const dealD = document.getElementById("deal");
 
 const market = {
-  goods: Array(ROWS * COLUMNS).fill(null), // { size, gold, seed, drop }, drop: 1 in the hand, 0 on the sheet
+  goods: Array(ROWS * COLUMNS).fill(null), // { size, solo, seed, drop }, drop: 1 in the hand, 0 on the sheet
   people: [],
   next: 0, // seconds until somebody comes
   flights: [], // bulbs and coins in the air
@@ -25,8 +25,8 @@ const market = {
 const sizeNamed = (id) => BULB_SIZES.find((s) => s.id === id);
 const wantedOn = (day) => BULB_SIZES[Math.floor(rand(17, day + 3) * BULB_SIZES.length)].id;
 
-const worthOf = ({ size, gold }) =>
-  PRICES[size] * (gold ? GOLD_PRICE : 1) * (size === wantedOn(calendar.day) ? WANTED_PRICE : 1) * calendar.price;
+const worthOf = ({ size, solo }) =>
+  (solo ? SOLO_PRICE : PRICES[size] * (size === wantedOn(calendar.day) ? WANTED_PRICE : 1)) * calendar.price;
 
 /* ---------- The place ---------- */
 
@@ -53,17 +53,17 @@ const basketAt = () => {
 
 /* ---------- The goods ---------- */
 
-// What is still in the basket: { size, gold }[], the best ones first
+// What is still in the basket: { size, solo }[], the best ones first
 const inBasketLeft = () => {
-  const box = plainBox(), gold = [...goldBulbs];
+  const box = plainBox(), solos = [...soloBulbs];
   for (const g of market.goods) {
     if (!g) continue;
-    if (g.gold) gold.splice(gold.indexOf(g.size), 1);
+    if (g.solo) solos.splice(solos.indexOf(g.size), 1);
     else box[g.size]--;
   }
   return [
-    ...gold.map((size) => ({ size, gold: true })),
-    ...[...BULB_SIZES].reverse().flatMap(({ id }) => Array.from({ length: Math.max(0, box[id]) }, () => ({ size: id, gold: false }))),
+    ...solos.map((size) => ({ size, solo: true })),
+    ...[...BULB_SIZES].reverse().flatMap(({ id }) => Array.from({ length: Math.max(0, box[id]) }, () => ({ size: id, solo: false }))),
   ];
 };
 
@@ -71,8 +71,8 @@ const layBulb = () => {
   const slot = market.goods.indexOf(null);
   // some of each size, so that there is something for everybody
   const left = inBasketLeft();
-  const laid = (size) => market.goods.filter((g) => g && g.size === size).length;
-  const next = left.find((b) => b.gold) || left.slice().sort((a, b) => laid(a.size) - laid(b.size))[0];
+  const laid = (size) => market.goods.filter((g) => g && !g.solo && g.size === size).length;
+  const next = left.find((b) => b.solo) || left.slice().sort((a, b) => laid(a.size) - laid(b.size))[0];
   if (slot < 0 || !next) return false;
   market.goods[slot] = { ...next, seed: Math.random(), drop: 1 };
   market.hand = 1;
@@ -85,10 +85,10 @@ const layAll = () => {
 
 // Bulbs that were planted or sold in another way are not here anymore
 const checkGoods = () => {
-  const box = plainBox(), gold = [...goldBulbs];
+  const box = plainBox(), solos = [...soloBulbs];
   market.goods = market.goods.map((g) => {
     if (!g) return null;
-    if (g.gold) return gold.includes(g.size) && gold.splice(gold.indexOf(g.size), 1) ? g : null;
+    if (g.solo) return solos.includes(g.size) && solos.splice(solos.indexOf(g.size), 1) ? g : null;
     return box[g.size]-- > 0 ? g : null;
   });
 };
@@ -117,11 +117,11 @@ const makeOffer = (p) => {
   const here = market.goods.map((g, i) => ({ g, i })).filter(({ g }) => g && !market.people.some((o) => o.offer && o.offer.items.includes(g)));
   if (!here.length) return null;
   const wanted = wantedOn(calendar.day);
-  const weight = ({ g }) => (g.gold ? 2.5 : 1) * (g.size === wanted ? 3 : 1);
+  const weight = ({ g }) => (g.solo ? 2.5 : g.size === wanted ? 3 : 1);
   let roll = Math.random() * here.reduce((sum, b) => sum + weight(b), 0);
   const first = here.find((b) => (roll -= weight(b)) < 0) || here[0];
-  const same = here.filter(({ g }) => g.size === first.g.size && !g.gold);
-  const items = first.g.gold ? [first.g] : same.slice(0, 1 + Math.floor(Math.random() ** 1.4 * 4)).map(({ g }) => g);
+  const same = here.filter(({ g }) => !g.solo && g.size === first.g.size);
+  const items = first.g.solo ? [first.g] : same.slice(0, 1 + Math.floor(Math.random() ** 1.4 * 4)).map(({ g }) => g);
   const fair = items.reduce((sum, g) => sum + worthOf(g), 0);
   const most = fair * (0.95 + Math.random() * 0.55);
   return { items, most, price: Math.max(1, Math.round(most * (0.62 + Math.random() * 0.26))), last: false };
@@ -138,10 +138,10 @@ const sellTo = (p) => {
   for (const g of items) {
     const i = market.goods.indexOf(g);
     if (i < 0) continue;
-    market.flights.push({ kind: "bulb", gold: g.gold, from: slotAt(i), to: placeOf(p, 0.5), age: -market.flights.length * 0.03 });
+    market.flights.push({ kind: "bulb", solo: g.solo, from: slotAt(i), to: placeOf(p, 0.5), age: -market.flights.length * 0.03 });
     market.goods[i] = null;
     bulbBox[g.size]--;
-    if (g.gold) goldBulbs.splice(goldBulbs.indexOf(g.size), 1);
+    if (g.solo) soloBulbs.splice(soloBulbs.indexOf(g.size), 1);
   }
   const at = document.getElementById("money").getBoundingClientRect();
   for (let i = 0; i < Math.min(8, 1 + price / 4); i++)
@@ -595,7 +595,7 @@ const drawTalk = (p) => {
     const w = items.length * 22 + 74;
     drawBubble(x, y, (left, middle) => {
       const scale = { small: 6.5, medium: 8, large: 9.5, giant: 11 }[items[0].size];
-      items.forEach((g, i) => drawMiniBulb(left + 19 + i * 22, middle + 3, scale, TILT, null, g.gold));
+      items.forEach((g, i) => drawMiniBulb(left + 19 + i * 22, middle + 3, scale, TILT, null, g.solo));
       ctx.fillStyle = "#c98a16";
       ctx.beginPath();
       ctx.arc(left + w - 45, middle, 8, 0, TAU);
@@ -633,7 +633,7 @@ const drawMarket = (time) => {
     const up = g.drop * 46 + (wantedNow && !calm.matches ? Math.abs(Math.sin(time * 5)) * 5 : 0);
     oval(ctx, sx + size * 0.12, sy + size * 0.12, size * 1.05, size * 0.42, "rgba(50, 36, 22, 0.25)");
     ctx.globalAlpha = 1 - g.drop * 0.6;
-    drawMiniBulb(sx, sy - size * 0.55 - up, size, (g.seed - 0.5) * 0.9, null, g.gold);
+    drawMiniBulb(sx, sy - size * 0.55 - up, size, (g.seed - 0.5) * 0.9, null, g.solo);
     ctx.globalAlpha = 1;
   });
 
@@ -677,7 +677,7 @@ const drawMarket = (time) => {
     if (f.age < 0) continue;
     const t = ramp(f.age, 0, 0.7);
     const px = lerp(f.from[0], f.to[0], t), py = lerp(f.from[1], f.to[1], t) - Math.sin(t * Math.PI) * 50;
-    if (f.kind === "bulb") drawMiniBulb(px, py, unit * 0.5 * (1 - 0.5 * t), t * 4, null, f.gold);
+    if (f.kind === "bulb") drawMiniBulb(px, py, unit * 0.5 * (1 - 0.5 * t), t * 4, null, f.solo);
     else {
       oval(ctx, px, py, 8, 8, "#c98a16");
       oval(ctx, px, py, 5.6, 5.6, "#ffd447");
@@ -733,8 +733,8 @@ const updateDeal = () => {
 };
 
 const itemsText = (items) => {
-  const { size, gold } = items[0];
-  const name = `${gold ? "golden " : ""}${sizeNamed(size).name.toLowerCase()} bulb`;
+  if (items[0].solo) return "a solo garlic";
+  const name = `${sizeNamed(items[0].size).name.toLowerCase()} bulb`;
   return items.length === 1 ? `a ${name}` : `${items.length} ${name}s`;
 };
 
