@@ -604,6 +604,11 @@ class Skin {
     return { at: new THREE.Vector3(out[0], out[1], out[2]), n: new THREE.Vector3(out[3], out[4], out[5]).normalize() };
   }
 
+  // Where a point is
+  point(i) {
+    return [0, 1, 2].map((o) => this.v[i * STRIDE + o]);
+  }
+
   // Cuts a list of triangles with f(x, y, z, row, s, nx, ny, nz): f < 0 is inside.
   // edge: the border of the cut, to give it thickness. key: see remember()
   cut(triangles, f, key) {

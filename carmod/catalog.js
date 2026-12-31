@@ -15,7 +15,7 @@ const RIM_COLORS = {
 
 const STOCK = {
   color: "#c4161c", color2: "#ffffff", finish: "gloss", livery: "none", number: "86",
-  hoodSkin: "body", roofSkin: "body", trunkSkin: "body", kitSkin: "body", wingSkin: "body",
+  hoodSkin: "body", roofSkin: "body", trunkSkin: "body", trunkPart: "full", kitSkin: "body", wingSkin: "body",
   roofWingSkin: "body", mirrorSkin: "body", handleSkin: "body",
   front: "stock", grille: "stock", grilleTrim: "stock", lip: "none", canards: false, tow: "none", oilcooler: false, skirts: "none", rear: "stock", diffuser: "none", fenders: "stock",
   hood: "stock", pins: false, roof: "stock", roofAdd: "none", louvers: false, quarter: "none", visors: false, mirrors: "stock", mirrorTint: "clear", mirrorVisor: false, doorStyle: "stock",
@@ -56,7 +56,8 @@ const SECTIONS = [
       { key: "number", kind: "text", name: ["Race number", "Número"], max: 3, when: (b) => b.livery === "rally" },
       { key: "hoodSkin", also: "capo bonnet", kind: "skin", name: ["Hood material", "Material del cofre"] },
       { key: "roofSkin", kind: "skin", name: ["Roof material", "Material del techo"], when: (b, c) => !c.open },
-      { key: "trunkSkin", also: "maletero boot", kind: "skin", name: ["Trunk material", "Material de la cajuela"] },
+      { key: "trunkSkin", also: "maletero boot", kind: "skin", name: ["Trunk material", "Material de la cajuela"], look: [152, 30, 4.6, 0.75] },
+      { key: "trunkPart", also: "maletero boot three quarters tres cuartos mitad", kind: "chips", name: ["How much of the trunk", "Cuánto de la cajuela"], look: [152, 30, 4.6, 0.75], when: (b) => b.trunkSkin !== "body", options: [["full", "Whole trunk", "Cajuela completa"], ["three", "3/4 trunk", "3/4 de cajuela"], ["half", "Half trunk", "Media cajuela"]] },
       { key: "kitSkin", kind: "skin", name: ["Body kit material", "Material del kit"] },
       { key: "mirrorSkin", kind: "skin", name: ["Mirror material", "Material de los espejos"], look: [52, 12, 3.4, 0.75], when: (b) => b.mirrors !== "none" },
       { key: "handleSkin", kind: "skin", name: ["Door handle material", "Material de las manijas"], look: [84, 10, 4.2, 0.65] },

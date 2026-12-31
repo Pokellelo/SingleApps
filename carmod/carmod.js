@@ -320,12 +320,12 @@ const PICTURE = {
     const bins = new Bins();
     buildParts(current.skin, current.c, { ...STOCK, wing: id }, { ...current.info, hinges: {} }, bins);
     const { trunk = {}, active = {}, body = {} } = bins.groups;
-    const lid = shell.bins.list.filter(([group, m]) => group === "trunk" && (m === "trunk" || m === "glass"));
+    const lid = shell.bins.list.filter(([group, m]) => group === "trunk" && ["trunk", "paint", "glass"].includes(m));
     return pictureOf({ list: lid, groups: { b: Object.fromEntries(Object.entries(trunk).filter(([k]) => k !== "plate")), c: active, d: { wing: body.wing ?? new Soup() } } }, [-1, 0.42, 0.8], { zoom: 1.15 });
   },
 };
 const pictureFor = (kind, id) => {
-  const key = kind === "mirror" ? [kind, id, carId, build.color, build.mirrorSkin, build.mirrorTint, place].join() : kind === "wing" ? [carId, id, build.color, build.wingSkin, build.trunkSkin].join() : `${kind}-${id}-${place}-${kind === "rim" ? build.rimColor + build.color : ""}`;
+  const key = kind === "mirror" ? [kind, id, carId, build.color, build.mirrorSkin, build.mirrorTint, place].join() : kind === "wing" ? [carId, id, build.color, build.wingSkin, build.trunkSkin, build.trunkPart].join() : `${kind}-${id}-${place}-${kind === "rim" ? build.rimColor + build.color : ""}`;
   return (pics[key] ??= PICTURE[kind](id));
 };
 

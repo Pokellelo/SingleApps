@@ -230,7 +230,7 @@ let current = null; // { c, b, skin, info, groups }
 const moving = {}; // how open each thing is now
 const wanted = { doors: 0, hood: 0, trunk: 0, roof: 0, pops: 0, active: 0, steer: 0, lights: 0 };
 
-const SHELL_KEYS = ["car", "front", "rear", "hood", "roof", "fenders"];
+const SHELL_KEYS = ["car", "front", "rear", "hood", "roof", "fenders", "trunkPart"];
 
 const disposeAll = (group) => {
   group.traverse((o) => o.isMesh && o.geometry.dispose());

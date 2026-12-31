@@ -301,22 +301,44 @@ const buildPanels = (skin, c, b, bins) => {
     let w = z - (isHatch ? Math.min(lid.w, skin.roofAt(x) - 0.028 + ease(xBackB + 0.2, xBackB - 0.05, x) * 0.5) : lid.w);
     return Math.max(notch, softMaxAll(0.05, w, x - (xLid + (isHatch ? 0 : 0.06 * across(x, z))), lid.y - y));
   };
+  // The material of the trunk can end before the tail: the rest has the paint of the car.
+  // The end is a straight cut, across the line that goes in the middle of the lid from
+  // the rear window to the lower edge
+  const lidParts = (list, from = Infinity) => {
+    const share = { half: 0.5, three: 0.75 }[b.trunkPart];
+    if (!share) return [[list, "trunk"]];
+    const line = [...new Set(list)].map((i) => skin.point(i)).filter((p) => p[2] < 0.001 && p[0] < from).sort((p, q) => q[0] + q[1] - p[0] - p[1]);
+    const far = [0];
+    for (let i = 1; i < line.length; i++) far.push(far[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
+    const place = (d) => {
+      let i = 1;
+      while (i < line.length - 1 && far[i] < d) i++;
+      const k = clamp((d - far[i - 1]) / (far[i] - far[i - 1] || 1));
+      return [0, 1].map((o) => mix(line[i - 1][o], line[i][o], k));
+    };
+    const end = far[far.length - 1] * share;
+    const [at, p, q] = [place(end), place(end - 0.05), place(end + 0.05)];
+    const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    const cut = skin.cut(list, (x, y) => ((x - at[0]) * (q[0] - p[0]) + (y - at[1]) * (q[1] - p[1])) / l, "part " + share);
+    return [[cut.inside, "trunk"], [cut.outside, "paint"]];
+  };
   if (isHatch) {
     const t = takePanel(body, lidShape, "lid");
     body = t.rest;
     const rest = glaze("trunk", t.panel, backGlass, "back", "glass", 0.03);
-    put("trunk", "trunk", rest);
+    for (const [list, m] of lidParts(rest, xBackB)) put("trunk", m, list);
     rim("trunk", "seam", t.edge, 0.025);
     put("trunk", "headliner", rest, { depth: 0.022, flip: true });
   } else {
     if (!c.open) body = glaze("body", body, backGlass, "back", "glass", 0.022);
     const t = takePanel(body, lidShape, "lid");
     body = t.rest;
-    let list = t.panel;
-    if (c.trunkCuts) list = cutTop(list, "trunk", "trunk", c.trunkCuts);
-    put("trunk", "trunk", list);
+    for (const [part, m] of lidParts(t.panel)) {
+      const list = c.trunkCuts ? cutTop(part, "trunk", m, c.trunkCuts) : part;
+      put("trunk", m, list);
+      put("trunk", "under", list, { depth: 0.02, flip: true });
+    }
     rim("trunk", "seam", t.edge, 0.025);
-    put("trunk", "under", list, { depth: 0.02, flip: true });
   }
   hinges.trunk = { at: [xLid, skin.top(L / 2 - xLid) - 0.015, 0], axis: [0, 0, 1], open: isHatch ? -1.0 : -1.05 };
 
