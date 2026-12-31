@@ -32,7 +32,7 @@ const worthOf = ({ size, solo }) =>
 
 const marketLayout = () => {
   const wide = Math.min(viewW * 0.56, viewH * 0.66);
-  const front = viewH - (viewH < 500 ? 24 : 142);
+  const front = viewH - (viewH < 500 ? 24 : 190);
   const deep = Math.min(wide * 0.34, viewH * 0.19);
   const person = Math.min(viewH * 0.36, viewW * 0.66);
   const x = viewW * (viewH < 500 ? 0.6 : 0.5);
@@ -212,19 +212,24 @@ const interest = () => {
   return Math.min(0.92, 0.3 + 0.09 * kinds + 0.012 * goods.length + (owns("umbrella") ? 0.2 : 0)) * charm() * lerp(0.7, 1.05, clamp(crowd()));
 };
 
+// In front of the sheet, or nothing when there are enough people
+const freePlace = () => {
+  const busy = market.people.filter((o) => ["come", "look", "ask"].includes(o.state));
+  return busy.length < MOST_BUYERS ? [0, 1, 2].find((i) => !busy.some((o) => o.place === i)) : undefined;
+};
+
 const updatePerson = (p, dt) => {
   p.age += dt;
   p.wordAge += dt;
   p.phase += dt * 8;
   const { x, wide } = marketLayout();
   if (p.state === "walk") {
-    p.x += p.side * p.speed * dt * Math.min(1.6, 900 / viewW + 0.3);
+    p.x += p.side * p.speed * (p.hurry || 1) * dt * Math.min(1.6, 900 / viewW + 0.3);
     // in front of the sheet they look at the bulbs, only once
     if (!p.decided && (p.x * viewW - x) * p.side > -wide * 0.55) {
       p.decided = true;
-      const busy = market.people.filter((o) => ["come", "look", "ask"].includes(o.state));
-      const place = [0, 1, 2].find((i) => !busy.some((o) => o.place === i));
-      if (busy.length < MOST_BUYERS && place !== undefined && Math.random() < interest()) {
+      const place = freePlace();
+      if (place !== undefined && Math.random() < interest()) {
         p.state = "come";
         p.place = place;
       } else if (needs.clean < LOW && Math.random() < 0.5) say(p, pick(["Phew!", "What a smell!", "🤢"]));
@@ -263,10 +268,10 @@ const updatePerson = (p, dt) => {
     return;
   }
   // it leaves, back to the lane
-  p.bend = Math.max(0, p.bend - dt * 3);
+  p.bend = Math.max(0, p.bend - dt * 3 * (p.hurry || 1));
   if (p.bend > 0) return;
   p.depth += clamp(p.lane - p.depth, -0.35 * dt, 0.35 * dt);
-  p.x += p.side * 0.085 * dt * Math.min(1.6, 900 / viewW + 0.3);
+  p.x += p.side * 0.085 * (p.hurry || 1) * dt * Math.min(1.6, 900 / viewW + 0.3);
 };
 
 /* ---------- The picture of the street ---------- */
@@ -556,8 +561,8 @@ const holdBag = (c, body) => {
   c.fill();
 };
 
-const drawBubble = (x, y, draw, w, h) => {
-  const left = clamp(x - w / 2, 8, viewW - w - 8);
+const drawBubble = (x, y, draw, w, h, from = 8) => {
+  const left = clamp(x - w / 2, from, viewW - w - 8);
   ctx.fillStyle = "#fffdf6";
   ctx.beginPath();
   ctx.roundRect(left, y - h, w, h, 12);
@@ -669,8 +674,16 @@ const drawMarket = (time) => {
   giving[7] = [0.18, -0.38];
   giving[10] = [0.33, -0.3];
   giving[9] = [0.14, -0.32];
+  // with a hand up while the farmer calls
+  const calling = SQUATTING.map((q) => [...q]);
+  calling[8] = [0.27, -0.8];
+  calling[7] = [0.2, -0.58];
+  const wave = calm.matches ? 1 : 0.85 + 0.15 * Math.sin(time * 14);
+  const farmerNow = calls.age < 1.1
+    ? mixPose(SQUATTING, calling, inSteps(ramp(calls.age, 0, 0.15) * (1 - ramp(calls.age, 0.85, 1.1)) * wave, 12))
+    : mixPose(SQUATTING, giving, inSteps(Math.max(breath, market.hand), 16));
   oval(ctx, fx, fy, person * 0.2, person * 0.05, "rgba(30, 18, 12, 0.3)");
-  drawPerson(ctx, fx, fy, person * 1.02, mixPose(SQUATTING, giving, inSteps(Math.max(breath, market.hand), 16)), farmerLook());
+  drawPerson(ctx, fx, fy, person * 1.02, farmerNow, farmerLook());
 
   for (const f of market.flights) {
     if (f.age < 0) continue;
@@ -696,6 +709,7 @@ const drawMarket = (time) => {
     drawRainLines(viewH, time);
   }
   people.forEach(drawTalk);
+  drawCall(fx, fy - person * 0.82);
 };
 
 /* ---------- Buttons ---------- */
@@ -718,6 +732,7 @@ const dealWith = (id) => {
 
 const updateDeal = () => {
   setHidden(dealD, view !== "market");
+  updateCallButtons();
   if (dealD.hidden) return;
   const p = buyerNow();
   const canLay = market.goods.includes(null) && inBasketLeft().length > 0;
@@ -743,6 +758,7 @@ const marketScene = {
     market.flights = [];
     market.next = 0;
     market.sold = 0;
+    quietCalls();
     // some are already on the way
     for (let i = 0; i < Math.round(3 * Math.min(1.4, crowd())); i++) {
       comeBy();
@@ -754,7 +770,8 @@ const marketScene = {
     market.held = -1;
   },
   update: (dt) => {
-    market.next -= dt;
+    updateCalls(dt);
+    market.next -= dt * calmPart();
     if (market.next <= 0 && market.people.length < 9) {
       comeBy();
       market.next = (1.1 + Math.random() * 2) / Math.max(0.07, crowd());
@@ -802,6 +819,8 @@ const marketScene = {
     return isOnStall([x, y]) || (Math.abs(x - b.x) < b.w * 0.6 && y > b.y - b.w * 0.25 && y < b.y + b.h) ? "pointer" : "default";
   },
   key: (e) => {
+    const call = Object.keys(CALLS)[e.key - 1];
+    if (call && !e.repeat) callOut(call);
     if (e.key !== " " && e.key !== "Enter") return;
     e.preventDefault();
     const p = buyerNow();
@@ -814,11 +833,12 @@ const marketScene = {
     return ["The market", `They want ${sizeNamed(wantedOn(calendar.day)).name.toLowerCase()} bulbs${crowdWords() && " · " + crowdWords()}`];
   },
   hint: () => {
+    if (callHint()) return callHint();
     if (buyerNow()) return "";
     const laid = market.goods.some(Boolean);
     if (!laid && !inBasketLeft().length) return cleanTotal() ? "" : market.sold ? "All sold! The shops are open to you now" : "You have no clean bulbs to sell. You can still go to the shops";
     if (!laid) return "Place your bulbs on the sheet: tap the basket";
     if (crowd() < 0.3) return hourNow() > 18 || hourNow() < 5 ? "Few come at night. The best hours are in the morning" : "Wait for better weather to sell more";
-    return needs.clean < LOW ? "You are dirty and few people stop. Wash at home" : "Wait for somebody to stop";
+    return needs.clean < LOW ? "You are dirty and few people stop. Wash at home" : "Call the people, but do not overdo it";
   },
 };

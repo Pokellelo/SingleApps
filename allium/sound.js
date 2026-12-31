@@ -114,6 +114,9 @@ const SOUNDS = {
   peep: (now) => [0, 0.13].forEach((wait) => playTone(2500, now + wait, 0.08, 0.12, 1.35, "triangle")),
   // a fox
   yip: (now) => [0, 0.16, 0.3].forEach((wait) => playTone(720, now + wait, 0.13, 0.16, 0.55, "sawtooth")),
+  // the voice of the farmer. loud: 1 for everybody
+  call: (now, loud) => [0, 0.11, 0.24].slice(0, loud ? 3 : 2).forEach((wait, i) => playTone([250, 330, 290][i], now + wait, 0.13, 0.1 + 0.07 * loud, 1.12, "triangle")),
+  scared: (now) => [0, 0.09, 0.18, 0.27].forEach((wait, i) => playTone(640 - i * 90, now + wait, 0.12, 0.13, 0.7, "triangle")),
   coins: (now) => [0, 0.07, 0.13].forEach((wait, i) => playTone(1700 + i * 420, now + wait, 0.22, 0.1, 1, "triangle")),
   // a step is done
   done: (now) => [5, 7, 9].forEach((step, i) => playNote(step, now + 0.12 + i * 0.08, 0.26)),
