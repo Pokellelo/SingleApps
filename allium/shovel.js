@@ -28,7 +28,7 @@ const bulbTotal = () => Object.values(bulbBox).reduce((a, b) => a + b, 0);
 
 /* ---------- Digging ---------- */
 
-// The panel shows the collection in place of the plant
+// The panel shows the collection
 const holdShovel = (on) => {
   shovelOn = on;
   shovelB.setAttribute("aria-pressed", on);

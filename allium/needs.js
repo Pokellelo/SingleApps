@@ -29,7 +29,7 @@ const freshNeeds = (saved = {}) => {
 const needsData = () => Object.fromEntries(Object.entries(needs).map(([id, v]) => [id, Math.round(v * 1000) / 1000]));
 
 const NEED_WORDS = {
-  food: ["🍚 You are getting hungry", "🍚 You are very hungry"],
+  food: ["🍚 You are getting hungry", "🍚 Very hungry: everything takes longer"],
   clean: ["🛁 You are getting dirty", "🛁 You really need to wash"],
 };
 const changeNeed = (id, by) => {
@@ -139,11 +139,3 @@ const updateNeedBars = () => {
   }
 };
 
-// The most urgent one, or nothing
-const needHint = () => {
-  if (heatHint()) return heatHint();
-  if (isStarving()) return meals ? "Without food everything takes longer: tap 🍚 to eat" : "Without food everything takes longer: buy some at the shops";
-  if (needs.food < LOW) return meals ? "You are hungry: tap 🍚 to eat" : "You are hungry: buy food at the shops";
-  if (needs.clean < LOW) return "You are dirty: wash at home, or few people will stop at the market";
-  return "";
-};

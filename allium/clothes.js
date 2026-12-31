@@ -112,12 +112,6 @@ const updateWardrobe = () => {
   }
 };
 
-const heatHint = () => {
-  if (Math.abs(needs.heat) < 0.35) return "";
-  const word = needs.heat < 0 ? "cold" : "hot", mine = bestOutfit(ownOutfits()), best = bestOutfit();
-  if (mine !== wearing) return `You are ${word}: put on your ${OUTFITS[mine].name} at home`;
-  return best === wearing ? `You are ${word}: go home for a while` : `You are ${word}: the shops have a better outfit, the ${OUTFITS[best].name}`;
-};
 // Before going out
 const dressHint = () => {
   const mine = bestOutfit(ownOutfits());

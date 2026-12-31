@@ -271,36 +271,21 @@ body {
   bottom: 14px;
   transform: translateX(-50%);
   width: min(360px, calc(100vw - 20px));
-  box-sizing: border-box;
-  padding: 10px 18px 12px;
-  border-radius: 20px;
-  background: rgba(20, 28, 16, 0.78);
   text-align: center;
   user-select: none;
   pointer-events: none;
   z-index: 4;
 }
 
-#stageSteps {
-  display: flex;
-  gap: 4px;
-  margin-top: 8px;
+/* hidden on the farm, while there is nothing urgent to say */
+#panelBox {
+  padding: 10px 18px 12px;
+  border-radius: 20px;
+  background: rgba(20, 28, 16, 0.78);
 }
 
-#stageSteps span {
-  flex: 1;
-  height: 6px;
-  border-radius: 3px;
-  background: rgba(255, 255, 255, 0.22);
-  overflow: hidden;
-}
-
-#stageSteps i {
-  display: block;
-  height: 100%;
-  transform: scaleX(0);
-  transform-origin: left;
-  background: #cf9bf0;
+#panelBox > :empty {
+  display: none;
 }
 
 #bulbSize {
@@ -381,30 +366,24 @@ body {
   background: #7ddc74;
 }
 
-/* at the sides of the panel */
+/* what the hands do on the farm */
+#farmButtons {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
 #stagePanel .round {
-  position: absolute;
-  left: 100%;
-  bottom: 0;
   width: 58px;
   height: 58px;
-  margin: 0 0 0 10px;
+  margin: 0;
   padding: 9px;
   border: 3px solid transparent;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.9);
   font-size: 24px;
   line-height: 1;
-}
-
-#stagePanel #btn-plant {
-  margin-left: 76px;
-}
-
-#stagePanel #btn-map {
-  left: auto;
-  right: 100%;
-  margin: 0 10px 0 0;
 }
 
 #stagePanel .round[aria-pressed="true"] {
@@ -812,23 +791,6 @@ button.bug:focus-visible {
     display: none;
   }
 
-  #stagePanel .round {
-    left: auto;
-    right: 0;
-    bottom: 100%;
-    margin: 0 0 10px;
-  }
-
-  #stagePanel #btn-plant {
-    right: 68px;
-    margin: 0 0 10px;
-  }
-
-  #stagePanel #btn-map {
-    left: 0;
-    right: auto;
-    margin: 0 0 10px;
-  }
 }
 
 /* A phone held sideways: the panels go to the corners, so the bug in the middle can be seen */
@@ -844,13 +806,19 @@ button.bug:focus-visible {
     bottom: 10px;
     transform: none;
     width: 230px;
+  }
+
+  #panelBox {
     padding: 8px 12px;
   }
 
-  #stagePanel #btn-map {
-    left: 100%;
-    right: auto;
-    margin: 0 0 0 142px;
+  #areas {
+    gap: 4px;
+  }
+
+  #stagePanel #areas button {
+    padding: 6px 5px;
+    font-size: 11px;
   }
 
   #calls b {

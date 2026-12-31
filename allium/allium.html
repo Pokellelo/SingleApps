@@ -62,29 +62,32 @@
     <div id="calendarYear" hidden></div>
 
     <div id="stagePanel">
-        <b id="stageName"></b>
-        <div id="stageSteps"></div>
-        <small id="bulbSize"></small>
-        <div id="bulbBox" hidden></div>
-        <div id="washSteps" hidden></div>
-        <div id="areas" hidden></div>
-        <div id="deal" hidden></div>
-        <div id="calls" hidden></div>
-        <div id="wardrobe" hidden></div>
-        <div id="houseButtons" hidden><button id="btn-sleep"></button><button id="btn-eat"></button><button id="btn-wash"></button></div>
-        <small id="hint"></small>
-        <button id="btn-bug" hidden>Change bug</button>
-        <button id="btn-garden" hidden>Back to the garden</button>
-        <button id="btn-map" class="round" aria-label="See the whole farm" title="See the whole farm">🗺️</button>
-        <button id="btn-plant" class="round" aria-pressed="false" aria-label="Plant a bulb" title="Plant a clean bulb">🌱</button>
-        <button id="btn-shovel" class="round" aria-pressed="false" aria-label="Shovel" title="Shovel: dig up a bulb">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-                <g transform="rotate(35 12 12)">
-                    <path d="M12 14V1.5M8.8 1.5h6.4" stroke="#9c6b3c" stroke-width="2" stroke-linecap="round" />
-                    <path d="M8 12.5h8v5q-.8 4-4 6-3.2-2-4-6z" fill="#aeb9c2" stroke="#4d565d" stroke-width=".8" stroke-linejoin="round" />
-                </g>
-            </svg>
-        </button>
+        <div id="panelBox">
+            <b id="stageName"></b>
+            <small id="bulbSize"></small>
+            <div id="bulbBox" hidden></div>
+            <div id="washSteps" hidden></div>
+            <div id="areas" hidden></div>
+            <div id="deal" hidden></div>
+            <div id="calls" hidden></div>
+            <div id="wardrobe" hidden></div>
+            <div id="houseButtons" hidden><button id="btn-sleep"></button><button id="btn-eat"></button><button id="btn-wash"></button></div>
+            <small id="hint"></small>
+            <button id="btn-bug" hidden>Change bug</button>
+            <button id="btn-garden" hidden>Back to the garden</button>
+        </div>
+        <div id="farmButtons">
+            <button id="btn-map" class="round" aria-label="See the whole farm" title="See the whole farm">🗺️</button>
+            <button id="btn-plant" class="round" aria-pressed="false" aria-label="Plant a bulb" title="Plant a clean bulb">🌱</button>
+            <button id="btn-shovel" class="round" aria-pressed="false" aria-label="Shovel" title="Shovel: dig up a bulb">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <g transform="rotate(35 12 12)">
+                        <path d="M12 14V1.5M8.8 1.5h6.4" stroke="#9c6b3c" stroke-width="2" stroke-linecap="round" />
+                        <path d="M8 12.5h8v5q-.8 4-4 6-3.2-2-4-6z" fill="#aeb9c2" stroke="#4d565d" stroke-width=".8" stroke-linejoin="round" />
+                    </g>
+                </svg>
+            </button>
+        </div>
     </div>
 
     <div id="shop" hidden>

@@ -25,7 +25,8 @@ const updateCamera = (plants, ease) => {
   const plot = PLOTS[spot.plot];
   const here = plants.filter((p) => p.plot === spot.plot);
   // on a phone held sideways the panels are in the corners
-  const [top, bottom] = viewH <= 500 ? [24, 16] : [118, 104];
+  // the shovel shows the counter of bulbs over the buttons
+  const [top, bottom] = viewH <= 500 ? [24, 16] : [118, shovelOn ? 192 : 84];
   const high = Math.max(120, viewH - top - bottom);
 
   let near = { x: plot.x, y: plot.y };

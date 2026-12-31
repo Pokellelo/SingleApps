@@ -106,13 +106,6 @@ const workOn = (c) => {
   save();
 };
 
-const plotHint = (plot) => {
-  const tools = [...new Set(covers.filter((c) => c.plot === plot).map((c) => COVERS[c.kind].tool))];
-  const missing = tools.filter((tool) => !owns(tool));
-  if (missing.length) return `You need ${missing.map(aTool).join(" and ")} for this area. See the shops`;
-  return "Tap what covers the soil to clear it";
-};
-
 const updateLand = (dt) => {
   for (const c of covers) c.shake = Math.max(0, c.shake - dt * 4);
   for (const c of chips) {
