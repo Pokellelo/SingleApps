@@ -70,8 +70,8 @@ const plantBulb = (x, y, plot) => {
   if (!isOpen(plot)) floatAt(at, "Clear this area first");
   else if (!size) floatAt(at, soloBulbs.length ? "Sell the solo garlic, do not plant it" : "No clean bulbs");
   else if (!hasRoom(plot)) floatAt(at, "This area is full");
-  else if (canWork(at)) {
-    tire("plant");
+  else if (!mustWait(at, () => plantBulb(x, y, plot))) {
+    getDirty("plant");
     bulbBox[size.id]--;
     selected = createPlant({ x, y, plot, size: PLANTED_SIZE[size.id], color: randomColor() });
     keepInPlot(selected);
@@ -91,12 +91,8 @@ const digUp = (p) => {
     floatAt(p, "Your last bulb! Wait until it splits");
     return;
   }
-  if (isBasketFull()) {
-    floatAt(p, "🧺 Your basket is full");
-    return;
-  }
-  if (!canWork(p)) return;
-  tire("shovel");
+  if (mustWait(p, () => plants.includes(p) && !p.dying && digUp(p))) return;
+  getDirty("shovel");
   if (splits) releaseOffset(p, true);
   const size = bulbSize(p);
   bulbBox[size.id]++;

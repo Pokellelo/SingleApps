@@ -8,7 +8,7 @@ const ITEMS = [
   { id: "can", shop: "tools", name: "Big watering can", price: 70, words: "Each time you water counts double" },
   { id: "scissors", shop: "tools", name: "Sharp scissors", price: 80, words: "Cut the roots from farther away" },
   { id: "gloves", shop: "tools", name: "Rubber gloves", price: 90, words: "The peel comes off with half of the pull" },
-  { id: "bigbasket", shop: "tools", name: "Big basket", price: 110, words: `Carries ${BASKETS.big.room} bulbs, the small one only ${BASKETS.small.room}` },
+  { id: "bigbasket", shop: "tools", name: "Big basket", price: 110, words: `Carries ${BASKETS.big.room} clean bulbs, the small one only ${BASKETS.small.room}` },
   { id: "pickaxe", shop: "tools", name: "Pickaxe", price: 120, words: "Breaks the rocks of a new area" },
   { id: "umbrella", shop: "tools", name: "Red umbrella", price: 140, words: "More people stop at your place in the market" },
   { id: "cutter", shop: "tools", name: "Root cutter", price: 160, words: "One click cuts all the roots of a bulb" },
@@ -20,7 +20,7 @@ const ITEMS = [
   { id: "lamp", shop: "home", name: "Lamp", price: 25, words: "A warm light for the night" },
   { id: "rug", shop: "home", name: "Rug", price: 40, words: "The floor is cold without it" },
   { id: "table", shop: "home", name: "Table and stools", price: 60, words: "A good place to eat" },
-  { id: "bed", shop: "home", name: "Bed", price: 90, words: "Rest well: all of your stamina comes back" },
+  { id: "bed", shop: "home", name: "Bed", price: 90, words: "Sleep well: the night does not make you hungry" },
   { id: "stove", shop: "home", name: "Stove", price: 110, words: "Hot meals fill you up completely, and the house is warm" },
   { id: "shelf", shop: "home", name: "Shelf", price: 75, words: "With a vase for an allium" },
   { id: "fan", shop: "home", name: "Fan", price: 85, words: "The house is fresh in summer" },
@@ -417,5 +417,5 @@ const shopsScene = {
     if (SHOP_FRONTS[e.key - 1]) openShop(SHOP_FRONTS[e.key - 1].id);
   },
   title: () => ["The shops", ""],
-  hint: () => (shopOpen ? "" : money ? "Tap a shop to go in" : "Come back when you have sold some bulbs"),
+  hint: () => (shopOpen ? "" : money ? "Tap a shop to go in. Going home ends the trip of today" : "No money left. Go home and come back tomorrow"),
 };

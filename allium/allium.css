@@ -131,22 +131,9 @@ body {
   color: white;
 }
 
-/* no energy left: the way home */
-#levelDisplay #views .go {
-  background-color: #f2b632;
-  animation: go-home 1s ease-in-out infinite alternate;
-}
-
-@keyframes go-home {
-  to {
-    background-color: #ffe08a;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  #levelDisplay #views .go {
-    animation: none;
-  }
+/* the market and the shops, when it is not possible to go now */
+#levelDisplay #views .closed {
+  opacity: 0.45;
 }
 
 #wallet {
@@ -159,7 +146,7 @@ body {
   font-size: 15px;
 }
 
-/* stamina, food and cleanliness */
+/* food, cleanliness and temperature */
 #needs {
   display: flex;
   gap: 5px;

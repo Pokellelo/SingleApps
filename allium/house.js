@@ -8,7 +8,6 @@ const sleepB = document.getElementById("btn-sleep");
 const eatB = document.getElementById("btn-eat");
 const washB = document.getElementById("btn-wash");
 let sleeping = false;
-let napping = false; // during the day, only until there is enough stamina
 let washing = null; // { left, hot }, left in seconds
 
 // In units, standing on 0, 0. card: it is for the shop, not in the room.
@@ -328,7 +327,6 @@ const drawMat = () => {
 };
 
 const isEvening = () => daytime.clock > DAY_PART - 0.12;
-const canSleep = () => isEvening() || needs.stamina < 0.6;
 
 const updateHouseButtons = () => {
   setHidden(houseD, view !== "house");
@@ -337,8 +335,8 @@ const updateHouseButtons = () => {
     return;
   }
   updateWardrobe();
-  sleepB.disabled = washing !== null || (!canSleep() && !sleeping);
-  setText(sleepB, sleeping ? "Wake up" : isEvening() ? "😴 Sleep" : "😴 Rest");
+  sleepB.disabled = washing !== null || (!isEvening() && !sleeping);
+  setText(sleepB, sleeping ? "Wake up" : "😴 Sleep");
   eatB.disabled = sleeping || washing !== null || !meals || needs.food > 0.9;
   setText(eatB, `🍚 Eat (${meals})`);
   washB.disabled = sleeping || washing !== null || needs.clean > washKind().most - 0.04;
@@ -346,8 +344,7 @@ const updateHouseButtons = () => {
 };
 sleepB.addEventListener("click", () => {
   if (washing) return;
-  sleeping = !sleeping && canSleep();
-  napping = sleeping && !isEvening();
+  sleeping = !sleeping && isEvening(); // until the morning
   if (sleeping && chicksToLock()) floatText(viewW / 2, viewH * 0.35, "🦊 The chicks are still outside!");
 });
 eatB.addEventListener("click", eat);
@@ -358,9 +355,9 @@ washB.addEventListener("click", () => {
 });
 
 const wakeUp = () => {
-  floatText(viewW / 2, viewH * 0.35, napping ? "⚡ Rested!" : "☀️ Good morning!");
-  if (!napping && eaten) floatText(viewW / 2, viewH * 0.42, `🦊 A fox took ${chickWords(eaten)}`);
-  sleeping = napping = false;
+  floatText(viewW / 2, viewH * 0.35, "☀️ Good morning!");
+  if (eaten) floatText(viewW / 2, viewH * 0.42, `🦊 A fox took ${chickWords(eaten)}`);
+  sleeping = false;
   save();
 };
 const updateWash = (dt) => {
@@ -369,7 +366,6 @@ const updateWash = (dt) => {
   if (needs.clean < most) changeNeed("clean", Math.min(most - needs.clean, (dt / seconds) * 1.1));
   if (washing.left > 0) return;
   floatText(viewW / 2, viewH * 0.35, washing.hot ? "✨ Completely clean!" : "🥶 Cold, but cleaner");
-  if (washing.hot) changeNeed("stamina", 0.08);
   washing = null;
   playSound("done");
   save();
@@ -439,17 +435,14 @@ const drawWash = (time) => {
 
 const houseScene = {
   close: () => {
-    sleeping = napping = false;
+    sleeping = false;
     washing = null;
     setWater("");
   },
   update: (dt) => {
     if (washing) updateWash(dt);
     setWater(washing ? "clean" : "");
-    if (!sleeping) return;
-    if (napping && needs.stamina >= sleepPlace().most - 0.02) wakeUp();
-    else if (isEvening()) napping = false; // it got late: until the morning
-    else if (!napping) wakeUp();
+    if (sleeping && !isEvening()) wakeUp();
   },
   draw: (time) => {
     drawRoom(time);
@@ -536,10 +529,8 @@ const houseScene = {
   },
   hint: () => {
     if (coopWarning()) return coopWarning();
-    if (sleeping) return napping ? "Resting…" : "Sleeping…";
+    if (sleeping) return "Sleeping…";
     if (washing) return washing.hot ? "Hot water, at last" : "It is very cold!";
-    if (isExhausted()) return "No energy left: rest before you go on";
-    if (needs.stamina < 0.4 && !canSleep()) return "You are tired: rest a bit";
     if (needs.food < LOW) return meals ? "You are hungry: eat something" : "You are hungry: buy food at the shops";
     if (needs.clean < LOW) return "You are dirty: people at the market will not stop";
     if (Math.abs(needs.heat) > 0.5) return needs.heat < 0 ? "It is cold in here. A stove would help" : "It is hot in here. A fan would help";

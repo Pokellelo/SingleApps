@@ -206,7 +206,6 @@ const crowdWords = () => {
 };
 
 const interest = () => {
-  if (isExhausted()) return 0; // nobody to sell to them
   const goods = market.goods.filter(Boolean);
   if (!goods.length) return 0;
   const kinds = new Set(goods.map((g) => g.size)).size;
@@ -710,7 +709,6 @@ const dealBs = ["yes", "more", "no"].map((id) => {
 });
 const dealWith = (id) => {
   const p = buyerNow();
-  if (id !== "no" && !canWork()) return;
   if (!p) {
     if (id === "yes") layAll();
   } else if (id === "yes") sellTo(p);
@@ -770,9 +768,8 @@ const marketScene = {
     // the finger stays on the basket: one after another
     if (market.held >= 0) {
       market.held += dt;
-      if (isExhausted()) market.held = -1;
-      else if (market.held > 0.45) {
-        market.held -= 0.13;
+      if (market.held > 0.45) {
+        market.held -= 0.13 / handSpeed();
         layBulb();
       }
     }
@@ -785,7 +782,6 @@ const marketScene = {
     }
     const b = basketAt();
     if (Math.abs(x - b.x) < b.w * 0.6 && y > b.y - b.w * 0.25 && y < b.y + b.h * 1.05) {
-      if (!canWork()) return;
       market.held = 0;
       if (!layBulb()) floatText(b.x, b.y, inBasketLeft().length ? "The sheet is full" : "The basket is empty");
       return;
@@ -809,7 +805,6 @@ const marketScene = {
     if (e.key !== " " && e.key !== "Enter") return;
     e.preventDefault();
     const p = buyerNow();
-    if (!canWork()) return;
     if (p) sellTo(p);
     else layBulb();
   },
@@ -821,7 +816,7 @@ const marketScene = {
   hint: () => {
     if (buyerNow()) return "";
     const laid = market.goods.some(Boolean);
-    if (!laid && !inBasketLeft().length) return cleanTotal() ? "" : "You have no clean bulbs. Dig some up and clean them";
+    if (!laid && !inBasketLeft().length) return cleanTotal() ? "" : market.sold ? "All sold! The shops are open to you now" : "You have no clean bulbs to sell. You can still go to the shops";
     if (!laid) return "Place your bulbs on the sheet: tap the basket";
     if (crowd() < 0.3) return hourNow() > 18 || hourNow() < 5 ? "Few come at night. The best hours are in the morning" : "Wait for better weather to sell more";
     return needs.clean < LOW ? "You are dirty and few people stop. Wash at home" : "Wait for somebody to stop";

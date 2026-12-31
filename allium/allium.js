@@ -6,7 +6,7 @@
 // them, and farmview.js puts it all on the screen with PixiJS. land.js has the
 // areas and the farmer, shovel.js digs up the bulbs.
 // Other places: cleaning.js at the stream.js, market.js, shops.js and house.js.
-// What the farmer needs, like food and sleep, is in needs.js, and the temperature
+// What the farmer needs, like food and to be clean, is in needs.js, and the temperature
 // and what to wear in clothes.js.
 // The world: weather.js, daytime.js, calendar.js, sound.js, ambience.js, and
 // the insects in bugs.js, pests.js, bugs3d.js, scene3d.js and pov.js.
@@ -225,12 +225,12 @@ const spreadPlants = (dt) => {
 
 const waterPlant = (p) => {
   selected = p;
-  if (!canWork(p)) return;
+  if (mustWait(p, () => plants.includes(p) && !p.dying && waterPlant(p))) return;
   p.water = Math.min(MAX_WATER, p.water + WATER_SECONDS * wateringPower());
   p.wet = 1;
   watered = true;
   sendFarmer(p, "water");
-  tire("water");
+  getDirty("water");
   for (let i = 0; i < 14; i++) {
     const a = Math.random() * TAU;
     const r = Math.random() * 0.7;
@@ -297,13 +297,13 @@ const tapFarm = (x, y) => {
   if (tapCoop(x, y)) return;
   if (isFarmSeen()) {
     if (plot >= 0) selectPlot(plot);
-    else if (isHouse) setView("house");
-    else if (isSign) setView("market");
+    else if (isHouse) goTo("house");
+    else if (isSign) goTo("market");
     return;
   }
   const pest = pestAt(x, y);
   if (pest) {
-    if (canWork() && hitPest(pest)) {
+    if (hitPest(pest)) {
       squashed = true;
       floatText(x, y - 16, "Squashed!");
     }
@@ -326,8 +326,8 @@ const tapFarm = (x, y) => {
   if (cover) {
     spot.plot = cover.plot;
     workOn(cover);
-  } else if (isHouse) setView("house");
-  else if (isSign) setView("market");
+  } else if (isHouse) goTo("house");
+  else if (isSign) goTo("market");
   else if (plot >= 0 && plot !== spot.plot) selectPlot(plot);
 };
 
@@ -454,7 +454,7 @@ canvas.addEventListener("click", (e) => {
 canvas.addEventListener("keydown", (e) => {
   if (view === "pov") return;
   if (view !== "aerial") {
-    if (e.key === "Escape") setView("aerial"); // the other keys of the table are in cleaning.js
+    if (e.key === "Escape") goTo("aerial"); // the other keys of the table are in cleaning.js
     else SCENES[view]?.key?.(e);
     return;
   }
@@ -532,6 +532,7 @@ const updateDisplay = () => {
   updateShovelPanel();
   updateTablePanel();
   updateWallet();
+  updateTownButtons();
   updateCard();
   setHidden(rainD, rain.amount < 0.05);
   setText(rainD, calendar.snow > 0.5 ? "🌨️" : "🌧️");
@@ -589,22 +590,23 @@ const updateHint = () => {
   setText(pestsD, alive.length ? `🐛 ${alive.length}` : "");
   let hint = "";
   if (player) hint = povHint();
+  else if (isAsking()) hint = "Tap again to go home without the shops. You cannot come back today";
+  else if (tripWords()) hint = tripWords();
   else if (view === "aerial" && coopHint()) hint = coopHint();
-  else if (isExhausted() && view !== "house" && view !== "shops") hint = "No energy left: go home and rest";
   else if (view === "clean") hint = tableHint();
   else if (SCENES[view]) hint = SCENES[view].hint();
   else if (plantingOn) hint = cleanTotal() ? "Tap the soil to plant your smallest clean bulb" : "You need clean bulbs to plant";
   else if (view === "aerial" && isFarmSeen()) hint = "Tap an area, the house or the market sign";
   else if (!isOpen(spot.plot)) hint = plotHint(spot.plot);
   else if (view === "aerial" && !plantsIn(spot.plot).length) hint = "Use the 🌱 button to plant clean bulbs here";
-  else if (shovelOn) hint = basketHint();
+  else if (shovelOn) hint = `Tap a plant to dig up its bulb${dirtyBulbs.length ? ` · ${dirtyBulbs.length} to clean` : ""}`;
   else if (alive.length && !squashed) hint = "Tap a pest a few times before it kills the plant";
   else if (needHint()) hint = needHint();
   else if (!watered) hint = "Tap a plant to water it and it grows faster";
   else if (!turned && view === "aerial") hint = "Drag to turn around the garden";
   else if (dirtyBulbs.length && dirtyBulbs.length === bulbTotal()) hint = "Tap the dirty bulbs counter to clean them";
   else if (isBasketFull()) hint = basketHint();
-  else if (cleanTotal() >= 3 && money < 5) hint = "Take your clean bulbs to the market";
+  else if (cleanTotal() >= 3 && money < 5 && !wentToday()) hint = "Take your clean bulbs to the market";
   else if (view === "aerial" && !hasRoom(spot.plot)) hint = "This area is full: dig up some bulbs, or work on another one";
   else if (!bulbTotal() && plants.length > 2) hint = "Take the shovel to dig up some bulbs";
   else if (dayInSeason() === 1) hint = SEASONS[calendar.season].effect;
@@ -632,10 +634,64 @@ const setView = (next) => {
     updateCamera(plants, 1);
   }
 };
-for (const b of viewButtons) b.addEventListener("click", () => setView(b.dataset.view));
+
+/* ---------- The way to town ---------- */
+
+// Only once a day: first the market, from there the shops, and then home. What
+// the player taps goes through goTo(), and setView() only shows a place
+const ASK_SECONDS = 4;
+// the day of the last one, and "market" or "shops" while it lasts. words: why not, for the panel, since `told`
+const trip = { day: -1, place: "", asked: -ASK_SECONDS, words: "", told: -ASK_SECONDS };
+const tripWords = () => (performance.now() / 1000 - trip.told < ASK_SECONDS ? trip.words : "");
+const isTown = (place) => place === "market" || place === "shops";
+const wentToday = () => trip.day === calendar.day;
+const isAsking = () => view === "market" && performance.now() / 1000 - trip.asked < ASK_SECONDS;
+
+// Why it is not possible to go there now, or nothing
+const closedWay = (next) => {
+  if (next === view) return "";
+  if (next === "market") {
+    if (view === "shops") return "The market is over for you today. Go home from here";
+    return wentToday() ? "You already went to the market today. Come back tomorrow" : "";
+  }
+  if (next === "shops" && view !== "market") return wentToday() ? "You already were in town today. Come back tomorrow" : "Go to the market first. The shops are next to it";
+  return "";
+};
+
+const goTo = (next) => {
+  if (next === view && view === "market") return;
+  const closed = closedWay(next);
+  if (closed) {
+    floatText(viewW / 2, viewH * 0.3, wentToday() ? "Tomorrow!" : "First the market!");
+    Object.assign(trip, { words: closed, told: performance.now() / 1000 });
+    return;
+  }
+  // from the market home there is no way back until tomorrow
+  if (view === "market" && !isTown(next) && !isAsking()) {
+    trip.asked = performance.now() / 1000;
+    floatText(viewW / 2, viewH * 0.3, "Go home? Tap again");
+    return;
+  }
+  trip.asked = trip.told = -ASK_SECONDS;
+  if (next === "market") trip.day = calendar.day;
+  trip.place = isTown(next) ? next : "";
+  setView(next);
+  save();
+};
+
+const updateTownButtons = () => {
+  for (const b of viewButtons) {
+    const closed = !!closedWay(b.dataset.view);
+    if (b.classList.contains("closed") === closed) continue;
+    b.classList.toggle("closed", closed);
+    b.setAttribute("aria-disabled", closed);
+  }
+};
+
+for (const b of viewButtons) b.addEventListener("click", () => goTo(b.dataset.view));
 if (new URLSearchParams(location.search).has("pov")) viewButtons.find((b) => b.dataset.view === "pov").hidden = false;
-document.getElementById("btn-dirty").addEventListener("click", () => setView("clean"));
-gardenB.addEventListener("click", () => setView("aerial"));
+document.getElementById("btn-dirty").addEventListener("click", () => goTo("clean"));
+gardenB.addEventListener("click", () => goTo("aerial"));
 
 /* ---------- Save ---------- */
 
@@ -650,6 +706,7 @@ const save = () => {
     finds,
     clock: round(daytime.clock),
     sunrises: daytime.sunrises,
+    trip: [trip.day, trip.place],
     land: covers.map((c) => [c.id, c.left]),
     areas: PLOTS.length,
     ...walletData(),
@@ -750,6 +807,7 @@ const load = () => {
       for (const { id } of FINDS) finds[id] = (data.finds && data.finds[id]) || 0;
       if (data.clock >= 0 && data.clock <= 1) daytime.clock = data.clock;
       daytime.sunrises = Math.floor(data.sunrises) || 0;
+      if (data.trip) [trip.day, trip.place] = data.trip;
       selected = plants[data.selected];
       loadWallet(data);
       if (data.land) {
@@ -773,6 +831,7 @@ const resetGame = () => {
   selected = plants[0];
   drops = [];
   digs = [];
+  jobs = [];
   Object.assign(spot, { plot: 0, zoom: 1 });
   holdShovel(false);
   holdPlanting(false);
@@ -781,6 +840,8 @@ const resetGame = () => {
   daytime.clock = MORNING;
   daytime.sunrises = 0;
   calendar.season = null; // a new year, without a message
+  Object.assign(trip, { day: -1, place: "" });
+  if (isTown(view)) setView("aerial");
   stopPov();
   watered = squashed = turned = false;
   if (view === "clean") openTable();
@@ -818,6 +879,7 @@ const frame = (now) => {
   updateDrops(dt);
   updateDigs(dt);
   updateLand(dt);
+  updateJobs(dt);
   updateFarmer(dt);
   updateNeeds(dt * (sleeping ? SLEEP_SPEED : 1));
   if (view === "clean") updateTable(dt);
@@ -846,6 +908,8 @@ function init() {
   startFarm();
   updateBed(plants, 1);
   updateCamera(plants, 1);
+  updateCalendar();
+  if (isTown(trip.place)) setView(trip.place); // the page was closed there
   window.addEventListener("resize", () => {
     resizeCanvas();
     if (view === "aerial") updateCamera(plants, 1);

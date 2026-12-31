@@ -145,7 +145,7 @@ const updateFox = (fox, dt) => {
 };
 
 const scareFox = (fox) => {
-  if (fox.scared || !canWork(fox)) return;
+  if (fox.scared) return;
   const { food } = fox;
   if (food) Object.assign(food, { caught: false, wait: 1.5, z: 0 });
   Object.assign(fox, { food: null, leaving: true, scared: true });

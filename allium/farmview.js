@@ -959,6 +959,12 @@ const updateTags = (all) => {
     s.position.set(...project(p.x, p.y, 0.15 * p.size));
     setSize(s, 24);
   }
+  // the work that waits, when there is no food
+  for (const { at, left } of jobs) {
+    const [x, y] = project(at.x, at.y, 1.4);
+    bar(x - 18, y - 2, 36, 9, "black", 0.6);
+    bar(x - 16, y, 32 * clamp(1 - left / HUNGRY_SECONDS), 5, "#ffd94a");
+  }
   barPool.done();
   for (const pool of letterPools) pool.done();
 

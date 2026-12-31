@@ -90,9 +90,9 @@ const workOn = (c) => {
     floatAt(c, `You need ${aTool(tool)}. See the shops`);
     return;
   }
-  if (!canWork(c)) return;
+  if (mustWait(c, () => covers.includes(c) && workOn(c))) return;
   sendFarmer(c, tool);
-  tire(tool);
+  getDirty(tool);
   c.left -= owns("steel") ? 2 : 1;
   c.shake = 1;
   addChips(c, colors, c.left > 0 ? 6 : 16);
@@ -133,7 +133,7 @@ const FARMER_TALL = 3.4;
 const ACT_SECONDS = 0.75;
 const farmer = { x: -3, y: -8, to: null, act: null, left: 0, phase: 0, side: 1, idle: 0 };
 
-// act: water, plant, or the name of a tool
+// act: water, plant, the name of a tool, or null to only walk there
 const sendFarmer = ({ x, y }, act) => {
   const side = farmer.x < x ? -1 : 1; // on the side where the farmer comes from
   farmer.to = [x + side * camera.turnCos * 0.95 - camera.turnSin * 0.35, y - side * camera.turnSin * 0.95 - camera.turnCos * 0.35];
@@ -149,9 +149,9 @@ const updateFarmer = (dt) => {
   const toRight = ([x, y]) => (x - f.x) * camera.turnCos - (y - f.y) * camera.turnSin;
   if (f.to) {
     const dx = f.to[0] - f.x, dy = f.to[1] - f.y;
-    const d = Math.hypot(dx, dy), step = FARMER_SPEED * dt;
+    const d = Math.hypot(dx, dy), step = FARMER_SPEED * handSpeed() * dt;
     if (Math.abs(toRight(f.to)) > 0.05) f.side = Math.sign(toRight(f.to));
-    f.phase += dt * 11;
+    f.phase += dt * 11 * handSpeed();
     if (d <= step) {
       [f.x, f.y] = f.to;
       f.to = null;

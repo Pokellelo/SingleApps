@@ -1,17 +1,16 @@
-// The basket that the farmer carries on the back. It is small at the start and
-// has a limit of bulbs, dirty and clean together. The shops have a bigger one.
+// The basket of clean bulbs, that the farmer carries on the back. It is small at
+// the start and has a limit, the shops have a bigger one. The dirty bulbs go to
+// another basket that stays at the stream and has no limit.
 
 const BASKETS = {
   small: { room: 12, wide: 0.27, high: 0.25, market: 0.76 }, // market: how big it is there
   big: { room: 40, wide: 0.38, high: 0.38, market: 1 },
 };
 const basketNow = () => BASKETS[owns("bigbasket") ? "big" : "small"];
-const isBasketFull = () => bulbTotal() >= basketNow().room;
+const isBasketFull = () => cleanTotal() >= basketNow().room;
 
-const basketHint = () => {
-  if (isBasketFull()) return owns("bigbasket") ? "Your basket is full: plant or sell some bulbs" : "Your basket is full: sell some bulbs, or buy a bigger one";
-  return `Tap a plant to dig up its bulb · ${bulbTotal()} of ${basketNow().room} in your basket`;
-};
+const basketHint = () =>
+  owns("bigbasket") ? "Your clean basket is full: sell or plant some" : "Your clean basket is full: sell some, or buy a bigger one";
 
 /* ---------- Drawing ---------- */
 
@@ -19,7 +18,6 @@ const CANE = [206, 160, 98];
 
 // Of the bulbs in it, light and dark
 const CLEAN_SKIN = [[252, 236, 206], [222, 182, 132]];
-const DIRTY_SKIN = [[186, 132, 82], [138, 88, 52]];
 // A bulb with its dry neck, about 1 around 0, 0
 const traceCarried = (c) => {
   c.beginPath();
@@ -32,8 +30,8 @@ const traceCarried = (c) => {
 };
 
 // With its mouth at 0, 0. rows: of the weave. full: how many bulbs are seen in
-// it, and dirty: how many of those still have their peel
-const drawBasketTall = (c, w, h, full = 0, rows = 6, dirty = 0) => {
+// it
+const drawBasketTall = (c, w, h, full = 0, rows = 6) => {
   const low = 0.33, thin = h / rows; // half of the bottom, of w
   const half = (y) => lerp(0.5, low, y / h) * w;
   c.save();
@@ -87,7 +85,7 @@ const drawBasketTall = (c, w, h, full = 0, rows = 6, dirty = 0) => {
     return { i, x, y: -w * (0.02 + 0.09 * rand(6, i)) * (1 - Math.abs(x / w)) };
   }).sort((a, b) => a.y - b.y);
   for (const { i, x, y } of places) {
-    const [light, dark] = i < dirty ? DIRTY_SKIN : CLEAN_SKIN;
+    const [light, dark] = CLEAN_SKIN;
     c.save();
     c.translate(x, y);
     c.rotate((x / w) * 0.9 + (rand(8, i) - 0.5) * 0.5);
@@ -125,14 +123,13 @@ const drawBasketTall = (c, w, h, full = 0, rows = 6, dirty = 0) => {
 // On the back. Always the same function for the same basket, see drawPerson()
 const basketCarries = {};
 const carryBasket = () => {
-  const kind = basketNow(), full = Math.min(9, Math.ceil((bulbTotal() / kind.room) * 9));
-  const dirty = Math.round((full * dirtyBulbs.length) / (bulbTotal() || 1));
-  return (basketCarries[`${kind.room},${full},${dirty}`] ??= (c, body) => {
+  const kind = basketNow(), full = Math.min(9, Math.ceil((cleanTotal() / kind.room) * 9));
+  return (basketCarries[`${kind.room},${full}`] ??= (c, body) => {
     const [, [x, y]] = body, top = y + 0.045;
     for (const side of [-1, 1]) limb(c, [[x + side * 0.078, y - 0.022], [x + side * Math.min(0.12, kind.wide * 0.42), top]], 0.03, [196, 92, 104]);
     c.save();
     c.translate(x, top);
-    drawBasketTall(c, kind.wide, kind.high, full, kind.high > 0.3 ? 5 : 4, dirty);
+    drawBasketTall(c, kind.wide, kind.high, full, kind.high > 0.3 ? 5 : 4);
     c.restore();
   });
 };

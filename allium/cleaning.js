@@ -191,7 +191,6 @@ const finishIfClean = () => {
   if (!isClean()) return;
   const { cm, find } = table.bulb;
   dirtyBulbs.shift();
-  tire("bulb");
   table.leaving = { cm, age: 0, solo: find === "solo", twin: find === "twin" ? cm * TWIN_SIZE : 0 };
   if (table.leaving.solo) soloBulbs.push(sizeOfCm(cm).id);
   if (table.leaving.twin) bulbBox[sizeOfCm(table.leaving.twin).id]++;
@@ -210,7 +209,7 @@ const pourAt = ([x, y], seconds) => {
   for (const c of clods) {
     if (!c.left) continue;
     const far = Math.hypot(c.x - x, c.y - y) / (WATER_REACH * (1 + 0.3 * comboPace()) + c.size * 0.5);
-    if (far < 1) c.left -= seconds * WATER_POWER * comboSpeed() * (1.2 - 0.6 * far);
+    if (far < 1) c.left -= seconds * WATER_POWER * comboSpeed() * handSpeed() * (1.2 - 0.6 * far);
     if (c.left < 0.12) {
       c.left = 0;
       playSound("plop");
@@ -319,7 +318,11 @@ const tableDown = (point) => {
     takeBulb();
     return;
   }
-  if (table.bulb && !canWork()) return;
+  if (table.bulb && isBasketFull()) {
+    const [cx, cy] = baskets[1];
+    floatText(cx, cy - basket, "🧺 It is full");
+    return;
+  }
   const at = onBulb(point);
   table.tool = toolAt(at);
   if (table.tool === "scissors") {
@@ -338,7 +341,7 @@ const tableMove = (point) => {
   if (table.pull) {
     const { piece, from } = table.pull;
     table.pull.move = minus([...at, 0], [...from, 0]);
-    const far = Math.hypot(...table.pull.move) / ((PULL_LENGTH * (owns("gloves") ? 0.5 : 1)) / comboSpeed());
+    const far = Math.hypot(...table.pull.move) / ((PULL_LENGTH * (owns("gloves") ? 0.5 : 1)) / (comboSpeed() * handSpeed()));
     if (Math.abs(far - table.pull.heard) > 0.12) {
       table.pull.heard = far;
       playSound("crackle", Math.min(1, far));
@@ -413,7 +416,7 @@ const moveByKeys = (dt) => {
 /* ---------- Time ---------- */
 
 const updateTable = (dt) => {
-  const fast = dt * comboSpeed();
+  const fast = dt * comboSpeed() * handSpeed();
   table.enter = Math.min(1, table.enter + fast / (table.leaving ? 1.1 : 0.5));
   table.snip = Math.max(0, table.snip - dt * 5);
   table.shake = Math.max(0, table.shake - dt * 3.5);
@@ -426,7 +429,7 @@ const updateTable = (dt) => {
   }
   moveByKeys(dt);
   // still held when the next bulb comes: the water goes on
-  if (table.down && !table.tool && table.enter === 1 && table.bulb && !table.bulb.washed) table.tool = "water";
+  if (table.down && !table.tool && table.enter === 1 && table.bulb && !table.bulb.washed && !isBasketFull()) table.tool = "water";
   let working = table.pull !== null || (table.bulb !== null && table.enter < 1);
   let water = "";
 
@@ -887,7 +890,7 @@ const drawTable = (time) => {
   const inWater = owns("tub");
   drawBasket(place.baskets[0], place.basket, waiting.slice(0, IN_BASKET).map((bulb) => ({ cm: bulb.cm, bulb })), `${inWater ? "Washed" : "Dirty"} ${dirtyBulbs.length}`, inWater);
   const bump = calm.matches ? 0 : Math.sin(table.bump * Math.PI) * 0.07;
-  drawBasket(place.baskets[1], place.basket * (1 + bump), cleanInBasket(), `Clean ${bulbTotal() - dirtyBulbs.length}`);
+  drawBasket(place.baskets[1], place.basket * (1 + bump), cleanInBasket(), `Clean ${cleanTotal()} / ${basketNow().room}`);
   drawSeasonFall(viewH, time);
   if (rain.amount > 0.01) drawRainLines(viewH, time);
   drawDayTint(viewH, 0.45); // there is enough light to work at night
@@ -951,6 +954,7 @@ const tableTitle = () => {
 
 const tableHint = () => {
   if (!table.bulb) return "Dig up more bulbs with the shovel";
+  if (isBasketFull()) return basketHint();
   const { byKeys } = table;
   if (combo.count >= 5 && combo.count <= 10) return "Keep the rhythm, it makes you faster!";
   if (!table.bulb.washed) {
