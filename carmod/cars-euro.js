@@ -353,7 +353,7 @@ const ALSO = {
   evo3: "evo 3 lancer", evo4: "evo 4", evo5: "evo 5", evo6: "evo 6 tommi makinen", evo7: "evo 7", eclipse: "talon", gto: "gto stealth",
   r32: "gtr godzilla", r33: "gtr", r34: "gtr", gtt34: "gt t er34", z32: "fairlady", z33: "350z", z240: "fairlady nissan s30",
   s13: "240sx nissan", s180: "240sx rps13", sil80: "sileighty sil 80", s14: "240sx kouki", pulsar: "gtir sunny", tsuru: "sentra sunny b13 b 13",
-  nsx: "honda", civic: "eg6", ek9: "ctr", dc2: "acura", mr2: "mr 2", mrs: "mr2 spyder", altezza: "lexus is200 is300", st205: "gt4",
+  nsx: "honda", civic: "eg6", ek9: "ctr", ej8: "ej6 ej7 em1 ek 98 cupe coupe", neon: "mopar plymouth chrysler 01", dc2: "acura", mr2: "mr 2", mrs: "mr2 spyder", altezza: "lexus is200 is300", st205: "gt4",
   stratus: "mopar", challenger: "mopar hellcat", charger: "mopar", c300: "mopar 300", cuda: "mopar cuda hemi", camaro: "chevy", chevelle: "chevy", mustang: "gt500 shelby", transam: "bandit",
   p911: "carrera", e30: "bimmer", e46: "bimmer", golf2: "vw mk 2 a2", vocho: "vw vochito bocho escarabajo bug kafer fusca", quattro: "ur quattro coupe", evo190: "benz 190 e evo 2 evolution cosworth",
   w210: "benz clase e e320 e55 papa", delta: "martini evoluzione", mini: "morris", cossie: "cossie", v240: "242 244 brick ladrillo", countach: "lambo",

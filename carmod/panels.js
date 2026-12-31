@@ -275,7 +275,7 @@ const buildPanels = (skin, c, b, bins) => {
   // air intakes in the side
   for (const s of c.sideCuts ?? []) {
     const f = shapeOf(s);
-    body = recess("body", body, (x, y, z, row) => (row > 1.8 || z < 0.5 ? 1 : f(L / 2 - x, y)), "side" + JSON.stringify(s), { depth: 0.03, material: s.m ?? "black" });
+    body = recess("body", body, (x, y, z, row) => (row > 1.8 || z < 0.5 ? 1 : f(L / 2 - x, y)), "side" + JSON.stringify(s), { depth: s.depth ?? 0.03, material: s.m ?? "black" });
   }
 
   const cutTop = (list, group, material, shapes) => {

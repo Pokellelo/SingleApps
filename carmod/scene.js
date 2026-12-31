@@ -1048,6 +1048,38 @@ const pictureOfCar = (id) => {
   return out.toDataURL("image/webp", 0.82);
 };
 
+// The car as it is now, small, for the presets
+const pictureNow = () => {
+  const [w, h] = [200, 124];
+  const eye = new THREE.PerspectiveCamera(30, w / h, 0.05, 80);
+  eye.layers.enable(INSIDE);
+  const far = current.c.L * 1.62;
+  eye.position.set(far * 0.77, far * 0.29, far * 0.6);
+  eye.lookAt(0, 0.5, 0);
+  const ratio = renderer.getPixelRatio();
+  const size = renderer.getSize(new THREE.Vector2());
+  const k = Math.min(2, (size.x * ratio) / w, (size.y * ratio) / h);
+  const [pw, ph] = [w * k, h * k].map(Math.floor);
+  // without the reflection, that is made for the other camera
+  floorUniforms.uPower.value = 0;
+  renderer.setScissorTest(true);
+  renderer.setViewport(0, 0, pw / ratio, ph / ratio);
+  renderer.setScissor(0, 0, pw / ratio, ph / ratio);
+  renderer.render(scene, eye);
+  const out = document.createElement("canvas");
+  out.width = w;
+  out.height = h;
+  const g = out.getContext("2d");
+  g.imageSmoothingQuality = "high";
+  g.drawImage(canvas3d, 0, canvas3d.height - ph, pw, ph, 0, 0, w, h);
+  renderer.setScissorTest(false);
+  renderer.setViewport(0, 0, size.x, size.y);
+  paintFrame();
+  // some browsers do not make webp, and their png is very big
+  const text = out.toDataURL("image/webp", 0.8);
+  return text.startsWith("data:image/webp") ? text : out.toDataURL("image/jpeg", 0.8);
+};
+
 /* ---------- Shaders, made while the person chooses a car ---------- */
 
 // Making them takes seconds in some computers. Here the browser does it at the same

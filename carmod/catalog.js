@@ -43,7 +43,10 @@ const SECTIONS = [
   {
     id: "styles", name: ["Styles", "Estilos"], look: [38, 11, 7.6],
     icon: '<path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.5 6.6 19.500l1.200-6L3.300 9.300l6.100-.7z"/>',
-    groups: [{ kind: "styles", name: ["Full builds", "Estilos completos"] }],
+    groups: [
+      { kind: "presets", also: "save guardar preset favorites favoritos", name: ["My presets", "Mis estilos"] },
+      { kind: "styles", name: ["Full builds", "Estilos completos"] },
+    ],
   },
   {
     id: "paint", name: ["Paint", "Pintura"], look: [38, 11, 7.2],
@@ -99,7 +102,7 @@ const SECTIONS = [
     groups: [
       { key: "wing", also: "spoiler aleron", kind: "pics", name: ["Trunk wing", "Alerón de cajuela"], pic: "wing", options: [["none", "None", "Ninguno"], ["lip", "Lip", "Tipo labio"], ["duck", "Ducktail", "Cola de pato"], ["whale", "Whale tail", "Cola de ballena"], ["pedestal", "Pedestal", "Pedestal"], ["hoop", "Tall hoop", "Arco alto"], ["gt", "GT wing", "Ala tipo GT"], ["swan", "Swan neck", "Cuello de cisne"], ["biplane", "Biplane", "Doble plano"], ["active", "Active", "Activo o retráctil"], ["drag", "Drag", "Drag"], ["gowing", "Go-wing", "Go-wing"]] },
       { key: "wingSkin", kind: "skin", name: ["Trunk wing material", "Material del alerón de cajuela"], when: (b) => b.wing !== "none" },
-      { key: "roofWing", also: "spoiler aleron", kind: "chips", name: ["Roof wing", "Alerón de techo (capirote)"], look: [150, 24, 4.8, 0.9], when: (b, c) => !c.open, options: [["none", "None", "Ninguno"], ["window", "Short", "Corto"], ["visor", "Long, over the glass", "Largo, sobre el medallón"], ["raised", "Double", "Doble, elevado"]] },
+      { key: "roofWing", also: "spoiler aleron", kind: "chips", name: ["Roof wing", "Alerón de techo (capirote)"], look: [150, 24, 4.8, 0.9], when: (b, c) => !c.open, options: [["none", "None", "Ninguno"], ["window", "Short", "Corto"], ["visor", "Long, over the glass", "Largo, sobre el medallón"], ["raised", "Double", "Doble, elevado"], ["flying", "Flying, tail up", "Volado, cola levantada"]] },
       { key: "roofWingSkin", kind: "skin", name: ["Roof wing material", "Material del alerón de techo"], when: (b, c) => !c.open && b.roofWing !== "none" },
     ],
   },

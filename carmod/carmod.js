@@ -96,6 +96,8 @@ const openCar = (id) => {
   history = [];
   section = "styles";
   $("find-mod").value = "";
+  presetName = "";
+  presetNote = null;
   document.body.className = "tuning";
   $("brand").textContent = `${c.brand} · ${c.year}`;
   $("model").textContent = c.name;
@@ -340,6 +342,7 @@ const chosenLook = (g) => {
 
 // from: the section of a part that was found with the search
 const drawGroup = (g, from) => {
+  if (g.kind === "presets") return drawPresets(say(g.name), g.options?.map((o) => o[0]));
   const c = CARS[carId];
   const box = make("fieldset", { className: g.kind });
   const title = make("legend", { textContent: say(g.name) });
@@ -443,9 +446,14 @@ const applyStyle = (values) => {
   const next = { ...stockOf(carId), ...values };
   // a pipe or a roof that this car can not have
   if (CARS[carId].open) next.roof = build.roof;
+  wear(next);
+};
+
+// All the parts at once
+const wear = (next) => {
   change(next);
   look([38, 11, 7.6], true);
-  if (values.neon === "on" && place === "studio") { setPlace("night"); saved.place = "night"; save(); toggle("lights", true); }
+  if (next.neon === "on" && place === "studio") { setPlace("night"); saved.place = "night"; save(); toggle("lights", true); }
 };
 
 /* ---- the search of parts, in all the sections ---- */
@@ -467,7 +475,7 @@ const findMods = () => {
       let part = g;
       if (!hasWords(words, title)) {
         // only the options with those words
-        const all = g.options ?? { skin: SKIN_OPTIONS, styles: STYLE_OPTIONS }[g.kind] ?? [];
+        const all = g.options ?? { skin: SKIN_OPTIONS, styles: STYLE_OPTIONS, presets: presets.map((p) => [p.name, CARS[p.car]?.name ?? ""]) }[g.kind] ?? [];
         const options = all.filter((o) => hasWords(words, `${title} ${o.filter((x) => typeof x === "string").join(" ")}`));
         if (!options.length) continue;
         part = { ...g, options };

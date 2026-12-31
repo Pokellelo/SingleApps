@@ -415,8 +415,8 @@ const buildParts = (skin, c, b, info, bins) => {
       }
     }
   }
-  // The wing over the rear window (capirote). It goes from side to side and turns down
-  // with the pillars, so it follows the points of the skin itself
+  // The wing over the rear window (capirote). It is as wide as the glass, and it follows
+  // the points of the skin itself
   if (b.roofWing !== "none" && !c.open) {
     const EDGE = 69; // the row where the side of the roof starts
     const ring = (x) => {
@@ -430,7 +430,18 @@ const buildParts = (skin, c, b, info, bins) => {
         const [p, q] = [(i * rows + r) * STRIDE, ((i + 1) * rows + r) * STRIDE];
         half.push([1, 2, 4, 5].map((o) => mix(v[p + o], v[q + o], k)));
       }
-      return [...half, ...half.slice(0, -1).reverse().map(([y, z, ny, nz]) => [y, -z, ny, -nz])];
+      // from one side of the glass to the other
+      const w = skin.roofAt(x) - (c.glass.pillarR ?? 0.07) + 0.012;
+      const list = [];
+      for (let j = 0; j <= 48; j++) {
+        const z = w * (1 - j / 24);
+        let r = 0;
+        while (r < half.length - 2 && half[r + 1][1] > Math.abs(z)) r++;
+        const t = clamp((half[r][1] - Math.abs(z)) / (half[r][1] - half[r + 1][1] || 1));
+        const [y, , ny, nz] = half[r].map((o, i) => mix(o, half[r + 1][i], t));
+        list.push([y, z, ny, z < 0 ? -nz : nz]);
+      }
+      return list;
     };
     const x0 = xBackT + (isHatch ? 0.025 : 0.07);
     const n = ring(xBackT).length;
@@ -451,7 +462,39 @@ const buildParts = (skin, c, b, info, bins) => {
       });
       bins.add(isHatch ? "trunk" : "body", "roofwing", loft(sections));
     };
-    if (b.roofWing === "visor") piece(0.27, 0, 0.85, 0.03);
+    // It flies over the glass with its tail up, and comes down only at its two ends
+    const flying = () => {
+      const long = 0.27;
+      const [front, edge, before] = [ring(x0), ring(xBackT), ring(xBackT + 0.05)];
+      const n1 = 9;
+      const skins = Array.from({ length: n1 + 1 }, (_, i) => ring(xBackT - (long * i) / n1));
+      bins.add(isHatch ? "trunk" : "body", "roofwing", loft(edge.map((e, j) => {
+        const q = far(j);
+        const f = q ** 7;
+        const go = ((e[0] - before[j][0]) / 0.05) * long;
+        const l = 1 - 0.3 * q ** 6;
+        const over = [];
+        const below = [];
+        for (let i = 0; i <= n1; i++) {
+          const k = i / n1;
+          // the skin right under this point
+          const at = Math.min(n1 - 1e-6, i * l);
+          const s = skins[Math.floor(at)][j].map((o, m) => mix(o, skins[Math.floor(at) + 1][j][m], at % 1));
+          const x = xBackT - long * k * l;
+          const y = mix(e[0] + 0.016 + go * k * (1 - 0.75 * k) + 0.055 * k * k, s[0] + s[2] * 0.016, f);
+          const z = mix(e[1], s[1] + s[3] * 0.016, f);
+          over.push([x, y, z]);
+          // thick in the middle and thin in the tail
+          below.unshift([x + 0.004, y - 0.006 - 0.02 * Math.sin(Math.PI * Math.min(1, k + 0.12)) * (1 - f), z]);
+        }
+        // the front edge has its own points, for the light to not go around it
+        const r = front[j];
+        const at = (x, o) => [x, r[0] + r[2] * o, r[1] + r[3] * o];
+        return [at(x0, -0.004), at(x0 - 0.001, 0.003), at(x0 - 0.004, 0.0042), ...over, ...below];
+      }), { smooth: true }));
+    };
+    if (b.roofWing === "flying") flying();
+    else if (b.roofWing === "visor") piece(0.27, 0, 0.85, 0.03);
     else piece(b.roofWing === "raised" ? 0.09 : 0.16, 0.012, 0.3, 0.014);
     if (b.roofWing === "raised") {
       // and a second blade over it, with air between them

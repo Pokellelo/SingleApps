@@ -560,8 +560,92 @@ output {
   box-shadow: 0 0 0 3px var(--ink);
 }
 
-.styles legend {
-  display: none;
+/* what the person saved: its picture, its name and the cross to delete it */
+.presets form {
+  display: flex;
+  gap: 6px;
+}
+
+.presets form button {
+  flex: none;
+  padding: 0 16px;
+  color: var(--paper);
+  background: var(--ink);
+}
+
+.presets form button:hover {
+  background: var(--red);
+}
+
+.presets p {
+  margin: 8px 0 0;
+  font-size: 15px;
+  color: var(--soft);
+}
+
+.presets p button {
+  min-height: 32px;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.presets .options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  margin-top: 10px;
+}
+
+.presets .options div {
+  position: relative;
+  display: grid;
+  min-width: 0;
+}
+
+.presets .options button {
+  display: block;
+  min-width: 0;
+  padding: 0 0 8px;
+}
+
+.presets .options img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 200 / 124;
+  margin-bottom: 6px;
+}
+
+.presets b,
+.presets small {
+  display: block;
+  overflow: hidden;
+  padding: 0 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.presets small {
+  font-size: 13px;
+  opacity: 0.72;
+}
+
+.presets .options .delete {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  color: var(--ink);
+  background: rgba(239, 236, 228, 0.85);
+}
+
+.presets .options .delete:hover {
+  color: #fff;
+  background: var(--red);
 }
 
 .styles .options {
