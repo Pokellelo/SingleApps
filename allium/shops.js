@@ -2,36 +2,38 @@
 // the house is drawn by house.js, here are only its name, price and use.
 
 const FIRST_MEALS = 3; // each one is eaten when the player wants, see needs.js
+// To buy all of it takes from 2 hours, playing fast, to almost 3 without hurry.
+// The tools that save time are cheap, so that slow players get them early too
 const ITEMS = [
   { id: "hoe", shop: "tools", name: "Hoe", price: 30, words: "Clears the weeds of a new area" },
-  { id: "axe", shop: "tools", name: "Axe", price: 75, words: "Cuts the logs and stumps of a new area" },
-  { id: "can", shop: "tools", name: "Big watering can", price: 70, words: "Each time you water counts double" },
-  { id: "scissors", shop: "tools", name: "Sharp scissors", price: 80, words: "Cut the roots from farther away" },
-  { id: "gloves", shop: "tools", name: "Rubber gloves", price: 90, words: "The peel comes off with half of the pull" },
-  { id: "bigbasket", shop: "tools", name: "Big basket", price: 110, words: `Carries ${BASKETS.big.room} clean bulbs, the small one only ${BASKETS.small.room}` },
-  { id: "pickaxe", shop: "tools", name: "Pickaxe", price: 120, words: "Breaks the rocks of a new area" },
-  { id: "umbrella", shop: "tools", name: "Red umbrella", price: 140, words: "More people stop at your place in the market" },
-  { id: "cutter", shop: "tools", name: "Root cutter", price: 160, words: "One click cuts all the roots of a bulb" },
+  { id: "axe", shop: "tools", name: "Axe", price: 200, words: "Cuts the logs and stumps of a new area" },
+  { id: "can", shop: "tools", name: "Big watering can", price: 50, words: "Each time you water counts double" },
+  { id: "scissors", shop: "tools", name: "Sharp scissors", price: 40, words: "Cut the roots from farther away" },
+  { id: "gloves", shop: "tools", name: "Rubber gloves", price: 80, words: "The peel comes off with half of the pull" },
+  { id: "bigbasket", shop: "tools", name: "Big basket", price: 140, words: `Carries ${BASKETS.big.room} clean bulbs, the small one only ${BASKETS.small.room}` },
+  { id: "pickaxe", shop: "tools", name: "Pickaxe", price: 330, words: "Breaks the rocks of a new area" },
+  { id: "umbrella", shop: "tools", name: "Red umbrella", price: 80, words: "More people stop at your place in the market" },
+  { id: "cutter", shop: "tools", name: "Root cutter", price: 130, words: "One click cuts all the roots of a bulb" },
   { id: "tub", shop: "tools", name: "Water basket", price: 180, words: "Dirty bulbs float in it and wash themselves" },
-  { id: "steel", shop: "tools", name: "Steel tools", price: 220, words: "New areas need half of the work" },
+  { id: "steel", shop: "tools", name: "Steel tools", price: 450, words: "New areas need half of the work" },
   { id: "rice", shop: "food", name: "Bowl of rice", price: 4, meals: 1, words: "1 meal" },
   { id: "basket", shop: "food", name: "Rice and vegetables", price: 11, meals: 3, words: "3 meals" },
   { id: "sack", shop: "food", name: "Sack of rice", price: 32, meals: 10, words: "10 meals" },
-  { id: "lamp", shop: "home", name: "Lamp", price: 25, words: "A warm light for the night" },
-  { id: "rug", shop: "home", name: "Rug", price: 40, words: "The floor is cold without it" },
-  { id: "table", shop: "home", name: "Table and stools", price: 60, words: "A good place to eat" },
-  { id: "bed", shop: "home", name: "Bed", price: 90, words: "Sleep well: the night does not make you hungry" },
-  { id: "stove", shop: "home", name: "Stove", price: 110, words: "Hot meals fill you up completely, and the house is warm" },
-  { id: "shelf", shop: "home", name: "Shelf", price: 75, words: "With a vase for an allium" },
-  { id: "fan", shop: "home", name: "Fan", price: 85, words: "The house is fresh in summer" },
-  { id: "boiler", shop: "home", name: "Boiler", price: 200, words: "Hot showers: you get completely clean" },
-  { id: "tv", shop: "home", name: "TV", price: 300, words: "The news say which bulbs they will want tomorrow" },
+  { id: "lamp", shop: "home", name: "Lamp", price: 60, words: "A warm light for the night" },
+  { id: "rug", shop: "home", name: "Rug", price: 160, words: "The floor is cold without it" },
+  { id: "table", shop: "home", name: "Table and stools", price: 350, words: "A good place to eat" },
+  { id: "bed", shop: "home", name: "Bed", price: 750, words: "Sleep well: the night does not make you hungry" },
+  { id: "stove", shop: "home", name: "Stove", price: 1100, words: "Hot meals fill you up completely, and the house is warm" },
+  { id: "shelf", shop: "home", name: "Shelf", price: 850, words: "With a vase for an allium" },
+  { id: "fan", shop: "home", name: "Fan", price: 1250, words: "The house is fresh in summer" },
+  { id: "boiler", shop: "home", name: "Boiler", price: 1800, words: "Hot showers: you get completely clean" },
+  { id: "tv", shop: "home", name: "TV", price: 2500, words: "The news say which bulbs they will want tomorrow" },
 ];
 const CLOTHES = [
-  { id: "jacket", price: 45, name: "Farmer's jacket", words: "For spring and autumn" },
-  { id: "raincoat", price: 65, name: "Raincoat", words: "You stay dry in the rain, but it is stuffy" },
-  { id: "summer", price: 55, name: "Summer clothes", words: "Light, with a hat for the sun" },
-  { id: "coat", price: 130, name: "Winter coat", words: "Warm, also when it is freezing" },
+  { id: "jacket", price: 90, name: "Farmer's jacket", words: "For spring and autumn" },
+  { id: "raincoat", price: 260, name: "Raincoat", words: "You stay dry in the rain, but it is stuffy" },
+  { id: "summer", price: 130, name: "Summer clothes", words: "Light, with a hat for the sun" },
+  { id: "coat", price: 400, name: "Winter coat", words: "Warm, also when it is freezing" },
 ].map((item) => ({ ...item, shop: "clothes" }));
 ITEMS.push(...CLOTHES);
 const HOME_ITEMS = ITEMS.filter((item) => item.shop === "home");
